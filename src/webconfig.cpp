@@ -6,6 +6,7 @@
 #include "common.h"
 #include "config.h"
 #include "webconfig.h"
+#include "canlog.h"
 
 static ESP8266WebServer server(80);
 static DNSServer dns;
@@ -170,6 +171,7 @@ static void handleRoot() {
          "</fieldset>");
 
   p += F("<button type=\"submit\">Save &amp; reboot</button></form>"
+         "<form method=\"GET\" action=\"/log\" style=\"display:inline\"><button>CAN log</button></form>"
          "<form method=\"GET\" action=\"/update\" style=\"display:inline\"><button>Firmware update</button></form>"
          "<form method=\"POST\" action=\"/logout\" style=\"display:inline\"><button>Log out</button></form>"
          "<form method=\"POST\" action=\"/reboot\" style=\"display:inline\"><button>Reboot</button></form>"
@@ -244,6 +246,66 @@ static void handleReset() {
   configReset();
   sendMessage(200, "All settings deleted. Rebooting into setup mode (default web password: admin) ...");
   restartAt = millis() + 1500;
+}
+
+static void handleLogPage() {
+  if (!authOk()) return;
+  String p;
+  pageHead(p);
+  p += F("<p><a href=\"/\">Back</a> &nbsp; <button id=\"pause\">Pause</button>"
+         "<button id=\"clear\">Clear</button> <input type=\"text\" id=\"flt\" placeholder=\"filter (e.g. id or RX)\" "
+         "style=\"width:12em\"></p>"
+         "<pre id=\"out\" style=\"background:#111;color:#ddd;padding:.5em;height:60vh;overflow:auto;font-size:.8em\"></pre>"
+         "<small>Last frames since boot, kept in RAM only. Time = uptime in seconds.</small>"
+         "<script>"
+         "var seq=0,paused=false,lines=[],out=document.getElementById('out'),flt=document.getElementById('flt');"
+         "function draw(){var f=flt.value.toLowerCase();var v=f?lines.filter(function(l){return l.toLowerCase().indexOf(f)>=0}):lines;"
+         "var atEnd=out.scrollTop+out.clientHeight>=out.scrollHeight-20;out.textContent=v.join('\\n');if(atEnd)out.scrollTop=out.scrollHeight}"
+         "document.getElementById('pause').onclick=function(){paused=!paused;this.textContent=paused?'Resume':'Pause'};"
+         "document.getElementById('clear').onclick=function(){lines=[];draw()};"
+         "flt.oninput=draw;"
+         "function poll(){if(paused){setTimeout(poll,1000);return}"
+         "fetch('/log/data?since='+seq,{credentials:'same-origin'}).then(function(r){"
+         "if(!r.ok){location.href='/';throw 0}return r.text()}).then(function(t){"
+         "var l=t.split('\\n');seq=parseInt(l[0]);var n=l.slice(1).filter(function(x){return x});"
+         "if(n.length){lines=lines.concat(n);if(lines.length>1000)lines=lines.slice(-1000);draw()}"
+         "}).catch(function(){}).then(function(){setTimeout(poll,1000)})}"
+         "poll();"
+         "</script></body></html>");
+  server.send(200, "text/html", p);
+}
+
+static void handleLogData() {
+  if (!isAuthed()) {
+    server.send(401, "text/plain", "login required");
+    return;
+  }
+  uint32_t next = canLogNext();
+  uint32_t since = server.arg("since").toInt();
+  uint32_t start = since;
+  if (start > next || start < canLogOldest()) start = canLogOldest();  // fresh start / reboot / overrun
+  uint32_t end = next;
+  if (end - start > 60) end = start + 60;   // keep one response small
+
+  String out;
+  out.reserve(64 + (end - start) * 44);
+  out += end;
+  out += '\n';
+  char line[64];
+  for (uint32_t s = start; s < end; s++) {
+    CanLogEntry e;
+    if (!canLogGet(s, e)) continue;
+    int n = snprintf(line, sizeof(line), "%lu.%03lu %s %lX%s [%u]",
+                     (unsigned long)(e.ms / 1000), (unsigned long)(e.ms % 1000),
+                     e.tx ? "TX" : "RX", (unsigned long)e.id, e.rtr ? " RTR" : "", e.len);
+    for (uint8_t i = 0; i < e.len && n < (int)sizeof(line) - 4; i++) {
+      n += snprintf(line + n, sizeof(line) - n, " %02X", e.data[i]);
+    }
+    out += line;
+    out += '\n';
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain", out);
 }
 
 static void handleUpdatePage() {
@@ -330,6 +392,8 @@ void webconfigBegin(bool portalMode) {
   server.on("/login", HTTP_POST, handleLogin);
   server.on("/logout", HTTP_POST, handleLogout);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/log", HTTP_GET, handleLogPage);
+  server.on("/log/data", HTTP_GET, handleLogData);
   server.on("/update", HTTP_GET, handleUpdatePage);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.on("/reboot", HTTP_POST, handleReboot);

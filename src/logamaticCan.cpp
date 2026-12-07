@@ -1,6 +1,7 @@
 #include <CAN.h>
 #include "logamaticCan.h"
 #include "common.h"
+#include "canlog.h"
 
 static const long bitrates[] = {
     (long)1000E3,
@@ -70,6 +71,7 @@ void logamaticCan::handleSend(byte* payload, unsigned int length) {
     if (!ok) {
         mqttPublishSuffix("can/error/write", "CAN write");
     } else {
+        canLogAdd(true, id, rtr, data, 8);
         mqttPublishSuffix("can/dbg", "CAN write success");
     }
 }
@@ -81,10 +83,13 @@ void logamaticCan::handleRecv() {
         _lastrecv = millis();
         int bi = snprintf(buf, sizeof(buf), "%x;%lx;", CAN.packetRtr(), CAN.packetId());
         int n = 0;
+        uint8_t raw[8];
         while (n < 8 && (d = CAN.read()) >= 0) {
+            raw[n] = d;
             bi += snprintf(buf + bi, sizeof(buf) - bi, "%02x ", d);
             n++;
         }
+        canLogAdd(false, CAN.packetId(), CAN.packetRtr(), raw, n);
         if (bi >= (int)sizeof(buf)) {
             bi = sizeof(buf) - 1;  // snprintf returns the untruncated length
         }

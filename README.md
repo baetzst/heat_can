@@ -16,6 +16,8 @@ If a WiFi is already configured but not reachable at boot (e.g. router rebooting
 **Normal operation:** open `http://<hostname or IP>/`.
 Login with the web password only (no user name). The default password `admin` is shown on the login page as long as it has not been changed. Empty password fields keep the stored value.
 
+**CAN log:** `/log` shows the most recent CAN frames (RX and TX) live, with pause and filter. Kept in RAM only (last 128 frames), lost on reboot.
+
 **Firmware update:** `http://<device>/update` (link on the config page) accepts the `.pio/build/nodemcuv2/firmware.bin` from `pio run`. The device reboots after flashing. (ArduinoOTA via PlatformIO `espota` keeps working with the OTA password; default `Donn1EfBu`, adjust `--auth` in `platformio.ini` if you change it.)
 
 ## Pinout
