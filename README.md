@@ -22,7 +22,7 @@ PlatformIO `espota` keeps working as well (OTA password, default `Donn1EfBu`; ad
 
 ## Versioning
 The version lives in `version.txt` (`MAJOR.MINOR.PATCH`). The build embeds it (plus the git commit) in the firmware, shows it on the Status and Firmware tabs, publishes it retained on `<prefix>status/version` and names the binary `heat_can_<version>.bin`.
-Release: bump `version.txt`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware and attaches the `.bin` to the release (the build fails if tag and `version.txt` differ).
+Release: bump `version.txt`, add a section `## <version> - <date>` to `CHANGELOG.md`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware, creates the release with the changelog section as release notes and attaches the `.bin` (the build fails if the tag does not match `version.txt` or the changelog section is missing).
 
 ## Pinout
 | MCP2515 | ESP8266 |
