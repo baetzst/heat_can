@@ -361,6 +361,19 @@ static void handleNotFound() {
   }
 }
 
+// ESP8266WebServer::collectHeaders() differs between Arduino core versions:
+// newer cores take the header names directly, older ones an array plus count.
+// Pick whichever compiles.
+template <typename S>
+static auto collectCookieHeader(S& srv, int) -> decltype(srv.collectHeaders("Cookie"), void()) {
+  srv.collectHeaders("Cookie");
+}
+template <typename S>
+static void collectCookieHeader(S& srv, long) {
+  static const char* keys[] = {"Cookie"};
+  srv.collectHeaders(keys, 1);
+}
+
 static void startPortal() {
   String apName = "heat_can-" + String(ESP.getChipId(), HEX);
   WiFi.mode(WIFI_AP_STA);
@@ -388,7 +401,7 @@ static void stopPortal() {
 void webconfigBegin(bool portalMode) {
   if (portalMode) startPortal();
   server.on("/", HTTP_GET, handleRoot);
-  server.collectHeaders("Cookie");
+  collectCookieHeader(server, 0);
   server.on("/login", HTTP_POST, handleLogin);
   server.on("/logout", HTTP_POST, handleLogout);
   server.on("/save", HTTP_POST, handleSave);
