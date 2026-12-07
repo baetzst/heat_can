@@ -326,8 +326,7 @@ static void stopPortal() {
 void webconfigBegin(bool portalMode) {
   if (portalMode) startPortal();
   server.on("/", HTTP_GET, handleRoot);
-  static const char* hdrs[] = {"Cookie"};
-  server.collectHeaders(hdrs, 1);
+  server.collectHeaders("Cookie");
   server.on("/login", HTTP_POST, handleLogin);
   server.on("/logout", HTTP_POST, handleLogout);
   server.on("/save", HTTP_POST, handleSave);
