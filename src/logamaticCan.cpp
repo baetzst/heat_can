@@ -25,7 +25,7 @@ void logamaticCan::setup() {
     buildTopic(send_topic, sizeof(send_topic), "can/raw/send");
     buildTopic(recv_topic, sizeof(recv_topic), "can/raw/recv/");
     buildTopic(regs_topic, sizeof(regs_topic), "can/error/regs");
-    unsigned idx = cfg.canBitrateIdx < sizeof(bitrates) / sizeof(bitrates[0]) ? cfg.canBitrateIdx : 7;
+    const unsigned idx = 7;  // 50 kbit/s
     CAN.setPins(D8, D1);
     CAN.setClockFrequency(8E6);
     int rc = CAN.begin(bitrates[idx]);

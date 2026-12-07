@@ -6,13 +6,6 @@ Config cfg;
 static const char* CONFIG_FILE = "/config.txt";
 static const char* CONFIG_TMP = "/config.tmp";
 
-const char* const CAN_BITRATE_NAMES[] = {
-  "1000 kbit/s", "500 kbit/s", "250 kbit/s", "200 kbit/s",
-  "125 kbit/s", "100 kbit/s", "80 kbit/s", "50 kbit/s",
-  "40 kbit/s", "20 kbit/s", "10 kbit/s", "5 kbit/s",
-};
-const size_t CAN_BITRATE_COUNT = sizeof(CAN_BITRATE_NAMES) / sizeof(CAN_BITRATE_NAMES[0]);
-
 void configCopyStr(char* dst, size_t cap, const String& v) {
   size_t n = 0;
   for (size_t i = 0; i < v.length() && n < cap - 1; i++) {
@@ -44,7 +37,6 @@ void configDefaults() {
   // reachable for the first OTA upload. Change both in the web interface.
   configCopyStr(cfg.otaPass, sizeof(cfg.otaPass), "Donn1EfBu");
   configCopyStr(cfg.webPass, sizeof(cfg.webPass), "admin");
-  cfg.canBitrateIdx = 7;  // 50 kbit/s
 }
 
 bool configHasWifi() {
@@ -65,10 +57,6 @@ static void applyKey(const String& key, const String& val) {
   else if (key == "topic_prefix") configCopyStr(cfg.topicPrefix, sizeof(cfg.topicPrefix), val);
   else if (key == "ota_pass") configCopyStr(cfg.otaPass, sizeof(cfg.otaPass), val);
   else if (key == "web_pass") configCopyStr(cfg.webPass, sizeof(cfg.webPass), val);
-  else if (key == "can_bitrate") {
-    long i = val.toInt();
-    if (i >= 0 && (size_t)i < CAN_BITRATE_COUNT) cfg.canBitrateIdx = (uint8_t)i;
-  }
 }
 
 static bool mountFs() {
@@ -112,7 +100,6 @@ bool configSave() {
   s += "topic_prefix="; s += cfg.topicPrefix; s += '\n';
   s += "ota_pass="; s += cfg.otaPass; s += '\n';
   s += "web_pass="; s += cfg.webPass; s += '\n';
-  s += "can_bitrate="; s += cfg.canBitrateIdx; s += '\n';
   size_t written = f.write((const uint8_t*)s.c_str(), s.length());
   f.close();
   if (written != s.length()) {

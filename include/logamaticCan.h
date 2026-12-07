@@ -8,7 +8,7 @@ class logamaticCan {
     void handleRecv();
     void handleSend(byte* payload, unsigned int length);
 public:
-    void setup();   //< Uses cfg.canBitrateIdx and cfg.topicPrefix
+    void setup();   //< Uses cfg.topicPrefix
     void loop();
     void mqttRecv(char* topic, byte* payload, unsigned int length);
     char send_topic[TOPIC_BUF_SIZE] = "";

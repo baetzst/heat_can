@@ -16,17 +16,13 @@ struct Config {
   char mqttPass[65];
   char topicPrefix[64];   // always ends with '/'
   char otaPass[33];
-  char webPass[33];       // password for the web interface (user: admin)
-  uint8_t canBitrateIdx;  // index into CAN_BITRATE_NAMES / bitrates[]
+  char webPass[33];       // password for the web interface (no user name)
 };
 
 extern Config cfg;
 
 // Fallback AP used when no WiFi is configured or the connection fails.
 #define SETUP_AP_PASSWORD "heatcan-setup"
-
-extern const char* const CAN_BITRATE_NAMES[];
-extern const size_t CAN_BITRATE_COUNT;
 
 void configDefaults();
 bool configLoad();             // loads from flash; falls back to defaults. false if nothing stored

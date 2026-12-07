@@ -1,6 +1,6 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
-#include <ESP8266HTTPUpdateServer.h>
+#include <Updater.h>
 #include <DNSServer.h>
 
 #include "common.h"
@@ -8,11 +8,13 @@
 #include "webconfig.h"
 
 static ESP8266WebServer server(80);
-static ESP8266HTTPUpdateServer httpUpdater;
 static DNSServer dns;
 static bool portal = false;
 static unsigned long restartAt = 0;
 static unsigned long lastApClient = 0;
+static char sessionToken[17] = "";   // empty = nobody logged in
+static bool updateAllowed = false;
+static const char* DEFAULT_WEB_PASS = "admin";
 
 static const unsigned long PORTAL_LEAVE_MS = 120000;    // STA ok, nobody on the AP -> close AP
 static const unsigned long PORTAL_RESTART_MS = 300000;  // STA still down, nobody on the AP -> retry via reboot
@@ -34,9 +36,21 @@ static String esc(const String& s) {
   return o;
 }
 
+static bool isAuthed() {
+  if (sessionToken[0] == '\0' || !server.hasHeader("Cookie")) return false;
+  String want = String("sid=") + sessionToken;
+  return server.header("Cookie").indexOf(want) >= 0;
+}
+
+static void redirectHome() {
+  server.sendHeader("Location", "/", true);
+  server.send(302, "text/plain", "");
+}
+
+// Protected handlers: send unauthenticated clients to the login page.
 static bool authOk() {
-  if (server.authenticate("admin", cfg.webPass)) return true;
-  server.requestAuthentication();
+  if (isAuthed()) return true;
+  redirectHome();
   return false;
 }
 
@@ -61,8 +75,41 @@ static void sendMessage(int code, const String& msg) {
   server.send(code, "text/html", p);
 }
 
+static void handleLoginPage() {
+  String p;
+  pageHead(p);
+  p += F("<form method=\"POST\" action=\"/login\"><fieldset><legend>Login</legend>");
+  if (server.hasArg("err")) p += F("<p><b>Wrong password.</b></p>");
+  p += F("<label>Password</label><input type=\"password\" name=\"pw\" autofocus>");
+  if (strcmp(cfg.webPass, DEFAULT_WEB_PASS) == 0) {
+    p += F("<p><small>Default password: <b>admin</b> &ndash; please change it after logging in.</small></p>");
+  }
+  p += F("<button type=\"submit\">Login</button></fieldset></form></body></html>");
+  server.send(200, "text/html", p);
+}
+
+static void handleLogin() {
+  if (server.arg("pw") == String(cfg.webPass)) {
+    snprintf(sessionToken, sizeof(sessionToken), "%08x%08x", (unsigned)RANDOM_REG32, (unsigned)RANDOM_REG32);
+    server.sendHeader("Set-Cookie", String("sid=") + sessionToken + "; Path=/; HttpOnly; SameSite=Strict");
+    redirectHome();
+  } else {
+    delay(500);  // slow down guessing
+    server.sendHeader("Location", "/?err=1", true);
+    server.send(302, "text/plain", "");
+  }
+}
+
+static void handleLogout() {
+  sessionToken[0] = '\0';
+  redirectHome();
+}
+
 static void handleRoot() {
-  if (!authOk()) return;
+  if (!isAuthed()) {
+    handleLoginPage();
+    return;
+  }
   String p;
   p.reserve(5000);
   pageHead(p);
@@ -115,23 +162,16 @@ static void handleRoot() {
   p += esc(cfg.topicPrefix);
   p += F("\"></fieldset>");
 
-  p += F("<fieldset><legend>CAN</legend><label>Bitrate</label><select name=\"can\">");
-  for (size_t i = 0; i < CAN_BITRATE_COUNT; i++) {
-    p += F("<option value=\""); p += i; p += '"';
-    if (i == cfg.canBitrateIdx) p += F(" selected");
-    p += '>'; p += CAN_BITRATE_NAMES[i]; p += F("</option>");
-  }
-  p += F("</select></fieldset>");
-
   p += F("<fieldset><legend>Passwords</legend>"
          "<label>OTA password <small>(empty = keep)</small></label>"
          "<input type=\"password\" name=\"ota\" maxlength=\"32\" autocomplete=\"new-password\">"
-         "<label>Web interface password, user \"admin\" <small>(empty = keep, min. 4 chars)</small></label>"
+         "<label>Web interface password <small>(empty = keep, min. 4 chars)</small></label>"
          "<input type=\"password\" name=\"web\" maxlength=\"32\" autocomplete=\"new-password\">"
          "</fieldset>");
 
   p += F("<button type=\"submit\">Save &amp; reboot</button></form>"
          "<form method=\"GET\" action=\"/update\" style=\"display:inline\"><button>Firmware update</button></form>"
+         "<form method=\"POST\" action=\"/logout\" style=\"display:inline\"><button>Log out</button></form>"
          "<form method=\"POST\" action=\"/reboot\" style=\"display:inline\"><button>Reboot</button></form>"
          "<form method=\"POST\" action=\"/reset\" style=\"display:inline\" "
          "onsubmit=\"return confirm('Reset all settings to defaults?')\"><button>Factory reset</button></form>"
@@ -176,10 +216,6 @@ static void handleSave() {
   configCopyStr(n.topicPrefix, sizeof(n.topicPrefix), server.arg("prefix"));
   configNormalizePrefix(n.topicPrefix, sizeof(n.topicPrefix));
 
-  long can = server.arg("can").toInt();
-  if (can < 0 || (size_t)can >= CAN_BITRATE_COUNT) return sendMessage(400, "Invalid CAN bitrate.");
-  n.canBitrateIdx = (uint8_t)can;
-
   if (server.arg("ota").length() > 0) configCopyStr(n.otaPass, sizeof(n.otaPass), server.arg("ota"));
   if (server.arg("web").length() > 0) {
     if (server.arg("web").length() < 4) return sendMessage(400, "Web password must be at least 4 characters.");
@@ -208,6 +244,49 @@ static void handleReset() {
   configReset();
   sendMessage(200, "All settings deleted. Rebooting into setup mode (default web password: admin) ...");
   restartAt = millis() + 1500;
+}
+
+static void handleUpdatePage() {
+  if (!authOk()) return;
+  String p;
+  pageHead(p);
+  p += F("<form method=\"POST\" action=\"/update\" enctype=\"multipart/form-data\">"
+         "<fieldset><legend>Firmware update</legend>"
+         "<label>firmware.bin</label><input type=\"file\" name=\"firmware\" accept=\".bin\" required>"
+         "<p><button type=\"submit\">Upload &amp; flash</button> <a href=\"/\">Back</a></p>"
+         "</fieldset></form></body></html>");
+  server.send(200, "text/html", p);
+}
+
+static void handleUpdateDone() {
+  if (!authOk()) return;
+  if (Update.hasError()) {
+    sendMessage(500, String("Update failed (error ") + Update.getError() + "). Nothing was changed.");
+  } else {
+    sendMessage(200, "Update OK. Rebooting ...");
+    restartAt = millis() + 1500;
+  }
+}
+
+static void handleUpdateUpload() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    updateAllowed = isAuthed();
+    if (!updateAllowed) return;
+    WiFiUDP::stopAll();
+    uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+    if (!Update.begin(maxSpace)) Update.printError(Serial);
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (updateAllowed && !Update.hasError() && Update.write(up.buf, up.currentSize) != up.currentSize) {
+      Update.printError(Serial);
+    }
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (updateAllowed && !Update.end(true)) Update.printError(Serial);
+    updateAllowed = false;
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    if (updateAllowed) Update.end();
+    updateAllowed = false;
+  }
 }
 
 static void handleNotFound() {
@@ -247,13 +326,16 @@ static void stopPortal() {
 void webconfigBegin(bool portalMode) {
   if (portalMode) startPortal();
   server.on("/", HTTP_GET, handleRoot);
+  static const char* hdrs[] = {"Cookie"};
+  server.collectHeaders(hdrs, 1);
+  server.on("/login", HTTP_POST, handleLogin);
+  server.on("/logout", HTTP_POST, handleLogout);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.on("/reboot", HTTP_POST, handleReboot);
   server.on("/reset", HTTP_POST, handleReset);
   server.onNotFound(handleNotFound);
-  // Firmware upload (.bin from `pio run`) at /update, same credentials as the config page.
-  // Reboots automatically after a successful flash.
-  httpUpdater.setup(&server, "/update", "admin", cfg.webPass);
   server.begin();
 }
 
