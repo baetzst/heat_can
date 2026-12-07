@@ -40,6 +40,27 @@ int _burner_on = -1;
 static WiFiEventHandler wifiDisconnectHandler;
 static volatile bool wifiLost = false;
 
+// mDNS: reachable as <hostname>.local (own instance, ArduinoOTA does not use mDNS here)
+static MDNSResponder mdns;
+static bool mdnsUp = false;
+
+static void mdns_loop() {
+  static unsigned long lastTry = 0;
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (mdnsUp) {
+    mdns.update();
+  } else if (millis() - lastTry > 5000) {
+    lastTry = millis();
+    mdnsUp = mdns.begin(cfg.hostname);
+    if (mdnsUp) {
+      mdns.addService("http", "tcp", 80);
+      Serial.print("mDNS: ");
+      Serial.print(cfg.hostname);
+      Serial.println(".local");
+    }
+  }
+}
+
 const uint8_t pin_lockout = D4;
 const uint8_t pin_burning = D2;
 
@@ -231,7 +252,7 @@ void setup() {
   pinMode(pin_burning, INPUT_PULLUP);
 
   Serial.begin(115200);
-  Serial.println("\nheat_can " FW_VERSION " " FW_GIT);
+  Serial.println("\nheat-can " FW_VERSION " " FW_GIT);
   if (!configLoad()) {
     Serial.println("No stored configuration, using defaults");
   }
@@ -286,7 +307,12 @@ void loop() {
     // Never reuse a TCP session across a WiFi drop
     wifiLost = false;
     mqttSocket.stop();
+    if (mdnsUp) {      // re-announce with the new lease after reconnect
+      mdns.close();
+      mdnsUp = false;
+    }
   }
+  mdns_loop();
   ArduinoOTA.handle();
   yield();
   webconfigLoop();

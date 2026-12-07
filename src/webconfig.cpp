@@ -124,8 +124,8 @@ static void navLink(String& p, const char* href, const char* text, bool on) {
 static void head(String& p, const char* tab) {
   p += F("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-  p += F("<title>heat_can</title><link rel=\"stylesheet\" href=\"/s.css\"></head>"
-         "<body><div class=\"wrap\"><nav><h1>heat_can</h1>");
+  p += F("<title>heat-can</title><link rel=\"stylesheet\" href=\"/s.css\"></head>"
+         "<body><div class=\"wrap\"><nav><h1>heat-can</h1>");
   navLink(p, "/", "Status", strcmp(tab, "status") == 0);
   navLink(p, "/settings", L("Einstellungen", "Settings"), strcmp(tab, "settings") == 0);
   navLink(p, "/firmware", "Firmware", strcmp(tab, "firmware") == 0);
@@ -364,6 +364,7 @@ static void handleStatus() {
   cardClose(p);
 
   cardOpen(p, L("Netzwerk", "Network"));
+  rowRO(p, "Hostname", String(cfg.hostname) + ".local");
   rowRO(p, "WLAN", v.wifi, "wifi");
   rowRO(p, "IP", v.ip, "ip");
   rowBar(p, "Signal", "sig", v.sig, v.sigText);
@@ -728,7 +729,7 @@ static void collectHeaders2(S& srv, long) {
 }
 
 static void startPortal() {
-  String apName = "heat_can-" + String(ESP.getChipId(), HEX);
+  String apName = "heat-can-" + String(ESP.getChipId(), HEX);
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apName.c_str(), SETUP_AP_PASSWORD);
   if (configHasWifi()) {

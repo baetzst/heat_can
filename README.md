@@ -1,4 +1,4 @@
-# heat_can
+# heat-can
 CAN bus interface firmware for my Logamatic heating.
 This is the firmware of an ESP8266 board with a MCP2515 CAN controller.
 It's purpose is to access the CAN bus of a Logamatic heating controller remotely via MQTT.
@@ -11,7 +11,7 @@ The UI is German or English depending on the browser language. Status and CAN-Lo
 
 **Settings** (stored in flash, LittleFS `/config.txt`): WiFi SSID/password, hostname, MQTT broker/port/user/password, topic prefix, web password, OTA password. Empty password fields keep the stored value.
 
-**First start / WiFi unreachable:** the device opens an access point `heat_can-<chipid>` (WPA2, password `heatcan-setup`).
+**First start / WiFi unreachable:** the device opens an access point `heat-can-<chipid>` (WPA2, password `heatcan-setup`).
 Connect to it and open `http://192.168.4.1/` (a captive portal redirect is active). The login page shows the default password `admin` as long as it has not been changed.
 If a WiFi is already configured but not reachable at boot (e.g. router rebooting), the AP stays up for 5 minutes without a client, then the device reboots and retries.
 

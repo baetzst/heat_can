@@ -10,11 +10,12 @@ First release with a built-in web interface. **No settings are compiled in any m
 ### Added
 - Web interface with tabs **Status**, **Settings**, **Firmware** and **CAN-Log** (German or English, following the browser language).
 - All settings are configured in the browser and stored in flash: WiFi, hostname, MQTT broker/port/user/password, topic prefix, OTA password and web password.
-- Setup access point `heat_can-<chipid>` (password `heatcan-setup`) with captive portal when no WiFi is configured or the network is unreachable at boot.
+- Setup access point `heat-can-<chipid>` (password `heatcan-setup`) with captive portal when no WiFi is configured or the network is unreachable at boot.
 - Live status page: uptime, free memory, WiFi/IP/signal, MQTT state, burner, lockout, CAN frame counters and CAN error registers, updated every second.
 - Firmware update from the browser (Firmware tab) with progress bar.
 - Check for newer GitHub releases on the Firmware tab with one-click install.
 - CAN-Log tab: live view of the last 128 CAN frames (RX/TX) with pause and filter, kept in RAM only.
+- The device announces itself via mDNS as `<hostname>.local` (default hostname `heat-can`, so `http://heat-can.local/`) and advertises its web interface.
 - Versioning via `version.txt`: shown in the UI, published retained on `<prefix>status/version`, binary named `heat_can_<version>.bin`.
 - GitHub Actions: builds on every push (current and older ESP8266 core) and attaches the firmware to each release.
 
@@ -25,6 +26,7 @@ First release with a built-in web interface. **No settings are compiled in any m
 ### Changed
 - The web interface is protected by a password (no user name) for Settings and Firmware; Status and CAN-Log are open. The default password `admin` is shown on the login page until it is changed.
 - CAN bitrate is fixed at 50 kbit/s.
+- Default hostname is now `heat-can` (was `ESP-burner`); `platformio.ini` uploads to `heat-can.local`. A hostname that was already stored keeps its value, change it in Settings.
 
 ### Upgrade notes
 - Settings from the old firmware are not migrated. After the first flash the device starts the setup access point; connect to it, open `http://192.168.4.1/` and enter your WiFi and MQTT settings once. They survive all later updates.

@@ -65,6 +65,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
         uses: softprops/action-gh-release@v2
         with:
-          name: heat_can ${{ github.ref_name }}
+          name: heat-can ${{ github.ref_name }}
           body_path: release_notes.md
           files: .pio/build/nodemcuv2/heat_can_*.bin
