@@ -3,7 +3,7 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 0.9.0 - 2026-12-07
+## 1.0.0 - 2026-12-07
 
 First release with a built-in web interface. **No settings are compiled in any more.**
 
