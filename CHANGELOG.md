@@ -10,6 +10,7 @@ Release notes live here; the section of the tagged version becomes the text of t
 - Status page shows the hostname.
 
 ### Changed
+- The web interface shows the configured hostname (default `heat-can`) in the header and browser tab title.
 - Renamed to **heat-can** in the web interface; the setup access point is now `heat-can-<chipid>` (password `heatcan-setup`).
 - Default hostname is now `heat-can` (was `ESP-burner`); `platformio.ini` uploads to `heat-can.local`. A hostname that was already stored keeps its value, change it in Settings.
 
