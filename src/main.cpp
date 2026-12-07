@@ -1,7 +1,6 @@
 /*
 Based on Basic ESP8266 MQTT example and OTA Example
 */
-#define NO_GLOBAL_MDNS
 #include <ESP8266WiFi.h>
 #include <ESP8266mDNS.h>
 #include <WiFiUdp.h>
@@ -40,20 +39,19 @@ int _burner_on = -1;
 static WiFiEventHandler wifiDisconnectHandler;
 static volatile bool wifiLost = false;
 
-// mDNS: reachable as <hostname>.local (own instance, ArduinoOTA does not use mDNS here)
-static MDNSResponder mdns;
+// mDNS: reachable as <hostname>.local (global MDNS instance; ArduinoOTA runs without mDNS)
 static bool mdnsUp = false;
 
 static void mdns_loop() {
   static unsigned long lastTry = 0;
   if (WiFi.status() != WL_CONNECTED) return;
   if (mdnsUp) {
-    mdns.update();
+    MDNS.update();
   } else if (millis() - lastTry > 5000) {
     lastTry = millis();
-    mdnsUp = mdns.begin(cfg.hostname);
+    mdnsUp = MDNS.begin(cfg.hostname);
     if (mdnsUp) {
-      mdns.addService("http", "tcp", 80);
+      MDNS.addService("http", "tcp", 80);
       Serial.print("mDNS: ");
       Serial.print(cfg.hostname);
       Serial.println(".local");
@@ -308,7 +306,7 @@ void loop() {
     wifiLost = false;
     mqttSocket.stop();
     if (mdnsUp) {      // re-announce with the new lease after reconnect
-      mdns.close();
+      MDNS.close();
       mdnsUp = false;
     }
   }
