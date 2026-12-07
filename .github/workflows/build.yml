@@ -61,6 +61,28 @@ jobs:
           awk -v v="$v" '/^## /{p=($2==v); next} p' CHANGELOG.md > release_notes.md
           test -s release_notes.md || { echo "No section for $v in CHANGELOG.md"; exit 1; }
 
+      - name: Publish firmware to branch "firmware" (for the in-browser update)
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
+        run: |
+          set -e
+          f=$(ls .pio/build/nodemcuv2/heat_can_*.bin | head -n1)
+          name=$(basename "$f")
+          mkdir -p /tmp/fw && cp "$f" "/tmp/fw/$name"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin firmware >/dev/null 2>&1; then
+            git fetch --depth=1 origin firmware
+            git checkout -f -B firmware FETCH_HEAD
+          else
+            git checkout --orphan firmware
+            git rm -rf -q .
+          fi
+          cp "/tmp/fw/$name" .
+          printf '%s\n' '# Firmware binaries' '' 'Published automatically for tagged releases. Used by the in-browser update of the device:' 'GitHub release assets cannot be downloaded by browsers (no CORS), files served from this branch can.' > README.md
+          git add "$name" README.md
+          git commit -m "Firmware $GITHUB_REF_NAME"
+          git push origin firmware
+
       - name: Create release and attach firmware (tags v*)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
         uses: softprops/action-gh-release@v2

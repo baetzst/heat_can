@@ -542,12 +542,19 @@ function send(blob,name){
 go.onclick=function(){if(!f.files.length||busy)return;send(f.files[0],f.files[0].name)};
 function vnum(v){return v.replace(/^v/,'').split('.').map(Number)}
 function newer(cur,v){var a=vnum(cur),b=vnum(v);for(var i=0;i<3;i++){var x=a[i]||0,y=b[i]||0;if(x!=y)return y>x}return false}
+// GitHub release assets cannot be fetched by browsers (no CORS on the download host), so the
+// release workflow also publishes the .bin to the "firmware" branch, served with CORS enabled.
 function install(){
   if(busy)return;busy=true;go.disabled=true;$('inst').disabled=true;show('wa',T.dl);
-  fetch(asset.url,{headers:{'Accept':'application/octet-stream'}}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){
-    if(b.size<100000)throw 0;
-    busy=false;send(b,asset.name);
-  }).catch(function(){free();show('er',T.dlfail+' <a href="'+asset.browser_download_url+'" target="_blank">'+asset.name+'</a>')});
+  var urls=['https://raw.githubusercontent.com/'+REPO+'/firmware/'+asset.name,
+            'https://cdn.jsdelivr.net/gh/'+REPO+'@firmware/'+asset.name];
+  (function next(i){
+    if(i>=urls.length){free();show('er',T.dlfail+' <a href="'+asset.browser_download_url+'" target="_blank">'+asset.name+'</a>');return}
+    fetch(urls[i],{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){
+      if(b.size!=asset.size)throw 0;
+      busy=false;send(b,asset.name);
+    }).catch(function(){next(i+1)});
+  })(0);
 }
 if(/^[0-9]/.test(CUR)){
   fetch('https://api.github.com/repos/'+REPO+'/releases/latest').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){

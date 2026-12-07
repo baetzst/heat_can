@@ -3,6 +3,17 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
+## 1.0.1 - 2026-12-07
+
+### Fixed
+- One-click update on the Firmware tab: the browser could not download release assets from GitHub (the download host sends no CORS headers). The release workflow now also publishes the firmware to the `firmware` branch, from which the browser downloads it (size is checked against the release asset). If that fails, a link for a manual download is shown.
+
+### Changed
+- The web interface shows the configured hostname (default `heat-can`) in the header and browser tab title.
+
+### Upgrade notes
+- Devices running 1.0.0 still use the old (non-working) one-click path: update them once by uploading `heat_can_1_0_1.bin` on the Firmware tab. From 1.0.1 on, one-click updates work.
+
 ## 1.0.0 - 2026-12-07
 
 ### Added
@@ -10,7 +21,6 @@ Release notes live here; the section of the tagged version becomes the text of t
 - Status page shows the hostname.
 
 ### Changed
-- The web interface shows the configured hostname (default `heat-can`) in the header and browser tab title.
 - Renamed to **heat-can** in the web interface; the setup access point is now `heat-can-<chipid>` (password `heatcan-setup`).
 - Default hostname is now `heat-can` (was `ESP-burner`); `platformio.ini` uploads to `heat-can.local`. A hostname that was already stored keeps its value, change it in Settings.
 
