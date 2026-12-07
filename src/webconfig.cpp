@@ -121,10 +121,9 @@ static void navLink(String& p, const char* href, const char* text, bool on) {
   p += '>'; p += text; p += F("</a>");
 }
 
-static void head(String& p, const char* tab, bool refresh = false) {
+static void head(String& p, const char* tab) {
   p += F("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-  if (refresh) p += F("<meta http-equiv=\"refresh\" content=\"5\">");
   p += F("<title>heat_can</title><link rel=\"stylesheet\" href=\"/s.css\"></head>"
          "<body><div class=\"wrap\"><nav><h1>heat_can</h1>");
   navLink(p, "/", "Status", strcmp(tab, "status") == 0);
@@ -160,9 +159,11 @@ static void rowOpen(String& p, const char* label) {
 }
 static void rowClose(String& p) { p += F("</div></div>"); }
 
-static void rowRO(String& p, const char* label, const String& val) {
+static void rowRO(String& p, const char* label, const String& val, const char* id = nullptr) {
   rowOpen(p, label);
-  p += F("<input type=\"text\" disabled value=\""); p += esc(val); p += F("\">");
+  p += F("<input type=\"text\" disabled");
+  if (id) { p += F(" id=\""); p += id; p += '"'; }
+  p += F(" value=\""); p += esc(val); p += F("\">");
   rowClose(p);
 }
 
@@ -182,12 +183,13 @@ static void rowCheck(String& p, const char* name, const char* text) {
   p += name; p += F("\" value=\"1\">"); p += text; p += F("</label></div></div>");
 }
 
-static void rowBar(String& p, const char* label, int percent, const String& text) {
+// Bar with ids <id>_i (fill) and <id>_t (text) so the live status can update it.
+static void rowBar(String& p, const char* label, const char* id, int percent, const String& text) {
   if (percent < 0) percent = 0;
   if (percent > 100) percent = 100;
   rowOpen(p, label);
-  p += F("<div class=\"bar\"><i style=\"width:"); p += percent; p += F("%\"></i><span>");
-  p += esc(text); p += F("</span></div>");
+  p += F("<div class=\"bar\"><i id=\""); p += id; p += F("_i\" style=\"width:"); p += percent;
+  p += F("%\"></i><span id=\""); p += id; p += F("_t\">"); p += esc(text); p += F("</span></div>");
   rowClose(p);
 }
 
@@ -206,8 +208,8 @@ static void messagePage(const char* tab, const char* kind, const String& html, b
 
 static String uptimeStr() {
   unsigned long s = millis() / 1000;
-  char b[32];
-  snprintf(b, sizeof(b), "%lud %02lu:%02lu:%02lu", s / 86400, (s / 3600) % 24, (s / 60) % 60, s % 60);
+  char b[40];
+  snprintf(b, sizeof(b), "%lud %luh %lum %lus", s / 86400, (s / 3600) % 24, (s / 60) % 60, s % 60);
   return String(b);
 }
 
@@ -254,15 +256,100 @@ static void handleLogout() {
 }
 
 // ---------------------------------------------------------------- status
+struct StatusVals {
+  String up, heap, wifi, ip, sigText, mqtt, burner, lock, frames, canerr;
+  int sig;   // signal quality in percent
+};
+
+static void collectStatus(StatusVals& v) {
+  v.up = uptimeStr();
+  v.heap = String(ESP.getFreeHeap()) + " B";
+  bool sta = WiFi.status() == WL_CONNECTED;
+  v.wifi = sta ? WiFi.SSID() : String(L("nicht verbunden", "not connected"));
+  v.ip = sta ? WiFi.localIP().toString() : String("-");
+  int rssi = WiFi.RSSI();
+  v.sig = sta ? 2 * (rssi + 100) : 0;
+  if (v.sig < 0) v.sig = 0;
+  if (v.sig > 100) v.sig = 100;
+  v.sigText = sta ? String(rssi) + " dBm" : String("-");
+  if (mqttClient.connected()) v.mqtt = L("verbunden", "connected");
+  else v.mqtt = String(L("getrennt", "disconnected")) + " (rc " + mqttClient.state() + ")";
+  v.burner = _burner_on < 0 ? String("-") : String(_burner_on ? L("an", "on") : L("aus", "off"));
+  v.lock = lockout ? L("aktiv", "active") : L("inaktiv", "inactive");
+  uint32_t rx, tx;
+  canLogCounts(rx, tx);
+  v.frames = String("RX ") + rx + " / TX " + tx;
+  v.canerr = "-";
+  if (LogamaticCAN._eflg >= 0) {
+    char b[48];
+    snprintf(b, sizeof(b), "EFLG %02X, TEC %d, REC %d, ROF %u", LogamaticCAN._eflg, LogamaticCAN._tec,
+             LogamaticCAN._rec, LogamaticCAN._recv_overflows);
+    v.canerr = b;
+  }
+}
+
+static String jsonEsc(const String& s) {
+  String o;
+  o.reserve(s.length() + 4);
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if ((unsigned char)c < 0x20) o += ' ';
+    else o += c;
+  }
+  return o;
+}
+
+static void jsonField(String& o, const char* key, const String& val, bool last = false) {
+  o += '"'; o += key; o += F("\":\""); o += jsonEsc(val); o += last ? F("\"") : F("\",");
+}
+
+static void handleStatusJson() {
+  initLang();
+  StatusVals v;
+  collectStatus(v);
+  String o;
+  o.reserve(420);
+  o += '{';
+  jsonField(o, "up", v.up);
+  jsonField(o, "heap", v.heap);
+  jsonField(o, "wifi", v.wifi);
+  jsonField(o, "ip", v.ip);
+  o += F("\"sig\":"); o += v.sig; o += ',';
+  jsonField(o, "sigt", v.sigText);
+  jsonField(o, "mqtt", v.mqtt);
+  jsonField(o, "burner", v.burner);
+  jsonField(o, "lock", v.lock);
+  jsonField(o, "frames", v.frames);
+  jsonField(o, "canerr", v.canerr, true);
+  o += '}';
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", o);
+}
+
+// Polls /status.json once a second and fills the fields (input id = JSON key).
+static const char STATUS_JS[] PROGMEM = R"JS(<script>
+function upd(){
+  fetch('/status.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+    for(var k in d){var e=document.getElementById(k);if(e&&e.tagName=='INPUT')e.value=d[k]}
+    document.getElementById('sig_i').style.width=d.sig+'%';
+    document.getElementById('sig_t').textContent=d.sigt;
+  }).catch(function(){}).then(function(){setTimeout(upd,1000)});
+}
+upd();
+</script>)JS";
+
 static void handleStatus() {
   initLang();
   if (portal && !configHasWifi()) {   // first setup: go straight to the settings
     redirectTo("/settings");
     return;
   }
+  StatusVals v;
+  collectStatus(v);
   String p;
   p.reserve(4000);
-  head(p, "status", true);
+  head(p, "status");
 
   if (portal) {
     alertBox(p, "wa", L("Setup-Access-Point ist aktiv.", "Setup access point is active."));
@@ -272,39 +359,24 @@ static void handleStatus() {
   String ver = FW_VERSION;
   if (FW_GIT[0]) { ver += " ("; ver += FW_GIT; ver += ')'; }
   rowRO(p, "Version", ver);
-  rowRO(p, "Uptime", uptimeStr());
-  rowRO(p, L("Freier Speicher", "Free memory"), String(ESP.getFreeHeap()) + " B");
+  rowRO(p, "Uptime", v.up, "up");
+  rowRO(p, L("Freier Speicher", "Free memory"), v.heap, "heap");
   cardClose(p);
 
   cardOpen(p, L("Netzwerk", "Network"));
-  bool sta = WiFi.status() == WL_CONNECTED;
-  rowRO(p, "WLAN", sta ? WiFi.SSID() : String(L("nicht verbunden", "not connected")));
-  if (sta) {
-    rowRO(p, "IP", WiFi.localIP().toString());
-    int rssi = WiFi.RSSI();
-    rowBar(p, L("Signal", "Signal"), 2 * (rssi + 100), String(rssi) + " dBm");
-  }
-  String mq;
-  if (mqttClient.connected()) mq = L("verbunden", "connected");
-  else mq = String(L("getrennt", "disconnected")) + " (rc " + mqttClient.state() + ")";
-  rowRO(p, "MQTT", mq);
+  rowRO(p, "WLAN", v.wifi, "wifi");
+  rowRO(p, "IP", v.ip, "ip");
+  rowBar(p, "Signal", "sig", v.sig, v.sigText);
+  rowRO(p, "MQTT", v.mqtt, "mqtt");
   cardClose(p);
 
   cardOpen(p, L("Heizung", "Heating"));
-  rowRO(p, L("Brenner", "Burner"), _burner_on < 0 ? String("-") : String(_burner_on ? L("an", "on") : L("aus", "off")));
-  rowRO(p, L("Sperre (Lockout)", "Lockout"), lockout ? L("aktiv", "active") : L("inaktiv", "inactive"));
-  uint32_t rx, tx;
-  canLogCounts(rx, tx);
-  rowRO(p, L("CAN-Frames", "CAN frames"), String("RX ") + rx + " / TX " + tx);
-  String err = "-";
-  if (LogamaticCAN._eflg >= 0) {
-    char b[48];
-    snprintf(b, sizeof(b), "EFLG %02X, TEC %d, REC %d, ROF %u", LogamaticCAN._eflg, LogamaticCAN._tec,
-             LogamaticCAN._rec, LogamaticCAN._recv_overflows);
-    err = b;
-  }
-  rowRO(p, L("CAN-Fehler", "CAN errors"), err);
+  rowRO(p, L("Brenner", "Burner"), v.burner, "burner");
+  rowRO(p, L("Sperre (Lockout)", "Lockout"), v.lock, "lock");
+  rowRO(p, L("CAN-Frames", "CAN frames"), v.frames, "frames");
+  rowRO(p, L("CAN-Fehler", "CAN errors"), v.canerr, "canerr");
   cardClose(p);
+  p += FPSTR(STATUS_JS);
   sendPage(p);
 }
 
@@ -449,6 +521,45 @@ static void handleReset() {
 }
 
 // ---------------------------------------------------------------- firmware
+static const char FW_JS[] PROGMEM = R"JS(
+function $(i){return document.getElementById(i)}
+var asset=null,busy=false,f=$('f'),go=$('go'),pb=$('pb'),pi=$('pi'),pt=$('pt'),msg=$('msg'),lat=$('latest'),upd=$('upd');
+function show(k,t){msg.innerHTML='<div class="alert '+k+'">'+t+'</div>'}
+function wait(){setTimeout(function w(){fetch('/',{cache:'no-store'}).then(function(){location.href='/'}).catch(function(){setTimeout(w,2000)})},6000)}
+function free(){busy=false;go.disabled=false;var b=$('inst');if(b)b.disabled=false}
+function send(blob,name){
+  var x=new XMLHttpRequest(),d=new FormData();
+  d.append('firmware',blob,name);
+  busy=true;go.disabled=true;pb.style.display='block';pi.style.width='0';pt.textContent='';msg.innerHTML='';
+  x.upload.onprogress=function(e){if(e.lengthComputable){var q=Math.round(e.loaded*100/e.total);pi.style.width=q+'%';pt.textContent=q+'%'}};
+  x.onload=function(){if(x.status==200){show('ok',T.ok);wait()}else{free();show('er',x.status==401?T.sess:x.responseText)}};
+  x.onerror=function(){free();show('er',T.conn)};
+  x.open('POST','/update');x.send(d);
+}
+go.onclick=function(){if(!f.files.length||busy)return;send(f.files[0],f.files[0].name)};
+function vnum(v){return v.replace(/^v/,'').split('.').map(Number)}
+function newer(cur,v){var a=vnum(cur),b=vnum(v);for(var i=0;i<3;i++){var x=a[i]||0,y=b[i]||0;if(x!=y)return y>x}return false}
+function install(){
+  if(busy)return;busy=true;go.disabled=true;$('inst').disabled=true;show('wa',T.dl);
+  fetch(asset.url,{headers:{'Accept':'application/octet-stream'}}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){
+    if(b.size<100000)throw 0;
+    busy=false;send(b,asset.name);
+  }).catch(function(){free();show('er',T.dlfail+' <a href="'+asset.browser_download_url+'" target="_blank">'+asset.name+'</a>')});
+}
+if(/^[0-9]/.test(CUR)){
+  fetch('https://api.github.com/repos/'+REPO+'/releases/latest').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+    var v=(j.tag_name||'').replace(/^v/,'');
+    for(var i=0;j.assets&&i<j.assets.length;i++){if(/^heat_can_.*\.bin$/.test(j.assets[i].name)){asset=j.assets[i];break}}
+    if(asset&&newer(CUR,v)){
+      lat.value=v+' ('+T.isnew+')';
+      upd.innerHTML='<div class="alert wa">'+T.avail+' <b>'+v+'</b> &ndash; <a href="'+j.html_url+'" target="_blank">'+T.notes+'</a></div>'
+        +'<button class="btn w" id="inst">'+T.install+'</button>';
+      $('inst').onclick=install;
+    }else lat.value=v+' ('+T.cur+')';
+  }).catch(function(){lat.value=T.nocheck});
+}else lat.value='-';
+)JS";
+
 static void handleFirmware() {
   initLang();
   if (!isAuthed()) {
@@ -456,13 +567,15 @@ static void handleFirmware() {
     return;
   }
   String p;
-  p.reserve(4000);
+  p.reserve(5000);
   head(p, "firmware");
   cardOpen(p, "Firmware");
   rowRO(p, L("Installierte Version", "Installed version"), FW_VERSION);
   String build = String(__DATE__) + " " + __TIME__;
   if (FW_GIT[0]) { build += " ("; build += FW_GIT; build += ')'; }
   rowRO(p, "Build", build);
+  rowRO(p, L("Neueste Version", "Latest version"), L("pr\xC3\xBC""fe \xE2\x80\xA6", "checking \xE2\x80\xA6"), "latest");
+  p += F("<div id=\"upd\"></div>");
   rowOpen(p, L("Update-Datei", "Update file"));
   p += F("<input type=\"file\" id=\"f\" accept=\".bin\">");
   rowClose(p);
@@ -472,23 +585,21 @@ static void handleFirmware() {
   p += L("Hochladen &amp; Flashen", "Upload &amp; flash");
   p += F("</button>");
   cardClose(p);
-  p += F("<script>var f=document.getElementById('f'),go=document.getElementById('go'),pb=document.getElementById('pb'),"
-         "pi=document.getElementById('pi'),pt=document.getElementById('pt'),msg=document.getElementById('msg');"
-         "function show(k,t){msg.innerHTML='<div class=\"alert '+k+'\">'+t+'</div>'}"
-         "function wait(){setTimeout(function w(){fetch('/',{cache:'no-store'}).then(function(){location.href='/'})"
-         ".catch(function(){setTimeout(w,2000)})},6000)}"
-         "go.onclick=function(){if(!f.files.length)return;var x=new XMLHttpRequest(),d=new FormData();"
-         "d.append('firmware',f.files[0]);go.disabled=true;pb.style.display='block';msg.innerHTML='';"
-         "x.upload.onprogress=function(e){if(e.lengthComputable){var q=Math.round(e.loaded*100/e.total);"
-         "pi.style.width=q+'%';pt.textContent=q+'%'}};"
-         "x.onload=function(){if(x.status==200){show('ok','");
-  p += L("Update erfolgreich. Das Ger&auml;t startet neu &hellip;", "Update successful. Rebooting &hellip;");
-  p += F("');wait()}else{go.disabled=false;show('er',x.status==401?'");
-  p += L("Sitzung abgelaufen, bitte neu anmelden.", "Session expired, please log in again.");
-  p += F("':x.responseText)}};"
-         "x.onerror=function(){go.disabled=false;show('er','");
-  p += L("Verbindungsfehler.", "Connection error.");
-  p += F("')};x.open('POST','/update');x.send(d)}</script>");
+
+  p += F("<script>var CUR='"); p += FW_VERSION;
+  p += F("',REPO='"); p += FW_REPO;
+  p += F("',T={ok:'"); p += L("Update erfolgreich. Das Ger&auml;t startet neu &hellip;", "Update successful. Rebooting &hellip;");
+  p += F("',sess:'"); p += L("Sitzung abgelaufen, bitte neu anmelden.", "Session expired, please log in again.");
+  p += F("',conn:'"); p += L("Verbindungsfehler.", "Connection error.");
+  p += F("',avail:'"); p += L("Neue Version verf&uuml;gbar:", "New version available:");
+  p += F("',notes:'"); p += L("Release-Hinweise", "Release notes");
+  p += F("',install:'"); p += L("Jetzt installieren", "Install now");
+  p += F("',dl:'"); p += L("Lade Firmware von GitHub &hellip;", "Downloading firmware from GitHub &hellip;");
+  p += F("',dlfail:'"); p += L("Download von GitHub fehlgeschlagen. Datei manuell laden und oben hochladen:", "Download from GitHub failed. Download the file manually and upload it above:");
+  p += F("',isnew:'"); p += L("neu", "new");
+  p += F("',cur:'"); p += L("aktuell", "up to date");
+  p += F("',nocheck:'"); p += L("nicht pr\xC3\xBC""fbar", "check not possible");
+  p += F("'};"); p += FPSTR(FW_JS); p += F("</script>");
   sendPage(p);
 }
 
@@ -645,6 +756,7 @@ void webconfigBegin(bool portalMode) {
   collectHeaders2(server, 0);
   server.on("/", HTTP_GET, handleStatus);
   server.on("/s.css", HTTP_GET, handleCss);
+  server.on("/status.json", HTTP_GET, handleStatusJson);
   server.on("/settings", HTTP_GET, handleSettings);
   server.on("/firmware", HTTP_GET, handleFirmware);
   server.on("/log", HTTP_GET, handleLogPage);
