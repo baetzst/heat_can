@@ -22,11 +22,15 @@ static char buf[42];
 void logamaticCan::setup() {
     // SPI.pins(); //use the default HSPI pins
     // SPI.setHwCs(true);  // seems to collide with CAN library's CS
+    buildTopic(send_topic, sizeof(send_topic), "can/raw/send");
+    buildTopic(recv_topic, sizeof(recv_topic), "can/raw/recv/");
+    buildTopic(regs_topic, sizeof(regs_topic), "can/error/regs");
+    unsigned idx = cfg.canBitrateIdx < sizeof(bitrates) / sizeof(bitrates[0]) ? cfg.canBitrateIdx : 7;
     CAN.setPins(D8, D1);
     CAN.setClockFrequency(8E6);
-    int rc = CAN.begin(bitrates[_bitrateIdx]);
+    int rc = CAN.begin(bitrates[idx]);
     Serial.print("CAN.begin(");
-    Serial.print(bitrates[_bitrateIdx]);
+    Serial.print(bitrates[idx]);
     Serial.print(")-> ");
     Serial.println(rc);
     // CAN.loopback();
@@ -53,7 +57,7 @@ void logamaticCan::handleSend(byte* payload, unsigned int length) {
             &rtr, &id, &b[0], &b[1], &b[2], &b[3], 
             &b[4], &b[5], &b[6], &b[7]);
     if (r != 10) {
-        mqttPublish(TOPIC_PREFIX "can/err", "MQTT payload");
+        mqttPublishSuffix("can/err", "MQTT payload");
         return;
     }
     for (int i = 0; i < 8; i++) {
@@ -64,9 +68,9 @@ void logamaticCan::handleSend(byte* payload, unsigned int length) {
     CAN.endPacket();
 
     if (!ok) {
-        mqttPublish(TOPIC_PREFIX "can/error/write", "CAN write");
+        mqttPublishSuffix("can/error/write", "CAN write");
     } else {
-        mqttPublish(TOPIC_PREFIX "can/dbg", "CAN write success");
+        mqttPublishSuffix("can/dbg", "CAN write success");
     }
 }
 
@@ -84,7 +88,7 @@ void logamaticCan::handleRecv() {
         if (bi >= (int)sizeof(buf)) {
             bi = sizeof(buf) - 1;  // snprintf returns the untruncated length
         }
-        if (!mqttPublishRaw(TOPIC_PREFIX "can/raw/recv/", (uint8_t*)buf, bi, false)) {
+        if (!mqttPublishRaw(recv_topic, (uint8_t*)buf, bi, false)) {
             break;  // connection dropped, stop publishing until reconnect
         }
     }
@@ -114,7 +118,7 @@ void logamaticCan::checkErrors() {
         if (l >= (int)sizeof(buf)) {
             l = sizeof(buf) - 1;
         }
-        mqttPublishRaw(TOPIC_PREFIX "can/error/regs", (uint8_t*)buf, l, true);
+        mqttPublishRaw(regs_topic, (uint8_t*)buf, l, true);
     }
     _tec = tec;
     _rec = rec;

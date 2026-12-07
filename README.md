@@ -6,16 +6,17 @@ It's just a wireless CAN interface, no magic here ;)
 It contains the [Arduino CAN library](https://github.com/sandeepmistry/arduino-CAN) as a subtree, because it required some patches for my ESP8266 setup.
 
 ## Configuration
-Edit the following constants in the main `src/main.cpp` file before uploading:
-```cpp
-const char* ssid = "WIFI_SSID";              // Your WiFi SSID
-const char* password = "WIFI_PASSWD";         // Your WiFi password
-const char* mqtt_server = "mqtt.example.org"; // MQTT broker address
-const int mqtt_port = 1883;                   // MQTT broker port (default: 1883)
-const char* mqtt_user = "";                   // MQTT username
-const char* mqtt_password = "";               // MQTT password
-const char* ota_password = "Donn1EfBu";       // ota password
-```
+There are no hardcoded settings any more. Everything is edited in a web interface and stored in flash (LittleFS, `/config.txt`):
+WiFi SSID/password, hostname, MQTT broker/port/user/password, topic prefix, CAN bitrate, OTA password and web password.
+
+**First start / WiFi unreachable:** the device opens an access point `heat_can-<chipid>` (WPA2, password `heatcan-setup`).
+Connect to it, open `http://192.168.4.1/` (a captive portal redirect is active) and enter your settings.
+If a WiFi is already configured but not reachable at boot (e.g. router rebooting), the AP stays up for 5 minutes without a client, then the device reboots and retries.
+
+**Normal operation:** open `http://<hostname or IP>/`.
+Login: user `admin`, default password `admin` (change it!). Empty password fields keep the stored value.
+
+**Firmware update:** `http://<device>/update` accepts the `.pio/build/nodemcuv2/firmware.bin` from `pio run`. The device reboots after flashing. (ArduinoOTA via PlatformIO `espota` keeps working with the OTA password; default `Donn1EfBu`, adjust `--auth` in `platformio.ini` if you change it.)
 
 ## Pinout
 | MCP2515 | ESP8266 |

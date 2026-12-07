@@ -9,23 +9,23 @@ Based on Basic ESP8266 MQTT example and OTA Example
 #include <PubSubClient.h>
 
 #include "common.h"
+#include "config.h"
+#include "webconfig.h"
 #include "logamaticCan.h"
 
-// Update these with values suitable for your network.
+// All settings (WiFi, MQTT, passwords, topic prefix, CAN bitrate) come from
+// `cfg`, which is stored in flash and edited via the web interface.
 
-const char* ssid = "WIFI_SSID";
-const char* password = "WIFI_PASSWD";
-const char* mqtt_server = "mqtt.example.org";
-const int mqtt_port = 1883;
-const char* mqtt_user = "dein_username";
-const char* mqtt_password = "dein_passwort";
-const char* ota_password = "Donn1EfBu";
 const unsigned long ping_interval = 10000;
+const unsigned long wifi_connect_timeout = 20000;
 
-const char* topic_status_conn = TOPIC_PREFIX  "status/connection";
-const char* topic_sub = TOPIC_PREFIX "cmd/#";
-const char* topic_ping = TOPIC_PREFIX "ping";
-const char* topic_status_lockout = TOPIC_PREFIX "status/lockout";
+// Topics, built from cfg.topicPrefix in setup()
+static char topic_status_conn[TOPIC_BUF_SIZE];
+static char topic_sub[TOPIC_BUF_SIZE];
+static char topic_ping[TOPIC_BUF_SIZE];
+static char topic_status_lockout[TOPIC_BUF_SIZE];
+static char topic_cmd_lockout[TOPIC_BUF_SIZE];
+static char topic_burner_on[TOPIC_BUF_SIZE];
 
 static WiFiClient mqttSocket;
 PubSubClient mqttClient(mqttSocket);
@@ -41,32 +41,52 @@ static volatile bool wifiLost = false;
 const uint8_t pin_lockout = D4;
 const uint8_t pin_burning = D2;
 
-void setup_wifi() {
+static void build_topics() {
+  buildTopic(topic_status_conn, sizeof(topic_status_conn), "status/connection");
+  buildTopic(topic_sub, sizeof(topic_sub), "cmd/#");
+  buildTopic(topic_ping, sizeof(topic_ping), "ping");
+  buildTopic(topic_status_lockout, sizeof(topic_status_lockout), "status/lockout");
+  buildTopic(topic_cmd_lockout, sizeof(topic_cmd_lockout), "cmd/lockout");
+  buildTopic(topic_burner_on, sizeof(topic_burner_on), "status/burnerOn");
+}
 
-  delay(10);
-  // We start by connecting to a WiFi network
-  Serial.println();
-  Serial.print("Connecting to ");
-  Serial.println(ssid);
-
-  WiFi.hostname(HOSTNAME);
+// Returns true if connected to the configured network within timeoutMs.
+bool setup_wifi(unsigned long timeoutMs) {
+  WiFi.persistent(false);  // config lives in LittleFS, don't wear the SDK flash area
+  WiFi.mode(WIFI_STA);
+  WiFi.hostname(cfg.hostname);
   wifiDisconnectHandler = WiFi.onStationModeDisconnected(
     [](const WiFiEventStationModeDisconnected&) { wifiLost = true; });
-  WiFi.begin(ssid, password);
 
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
+  if (!configHasWifi()) {
+    Serial.println("No WiFi configured");
+    return false;
+  }
+
+  Serial.println();
+  Serial.print("Connecting to ");
+  Serial.println(cfg.wifiSsid);
+  WiFi.begin(cfg.wifiSsid, cfg.wifiPass);
+
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) {
+    delay(250);
     Serial.print(".");
+  }
+  Serial.println();
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("WiFi connect timeout");
+    return false;
   }
 
   randomSeed(micros());
 
-  Serial.println("");
   Serial.println("WiFi connected");
-  Serial.println("IP address: ");
+  Serial.print("IP address: ");
   Serial.println(WiFi.localIP());
-  Serial.println("DHCP Hostname:");
+  Serial.print("DHCP Hostname: ");
   Serial.println(WiFi.hostname());
+  return true;
 }
 
 bool mqttPublishRaw(const char* topic, const uint8_t* data, size_t len, bool retain) {
@@ -88,12 +108,18 @@ bool mqttPublish(const char* topic, const char* msg, bool retain) {
   return mqttPublishRaw(topic, (const uint8_t*)msg, strlen(msg), retain);
 }
 
+bool mqttPublishSuffix(const char* suffix, const char* msg, bool retain) {
+  char topic[TOPIC_BUF_SIZE];
+  buildTopic(topic, sizeof(topic), suffix);
+  return mqttPublish(topic, msg, retain);
+}
+
 void publish_lockout() {
   mqttPublish(topic_status_lockout, lockout ? "1" : "0", true);
 }
 
 void callback(char* topic, byte* payload, unsigned int length) {
-  if (strcmp(topic, TOPIC_PREFIX "cmd/lockout") == 0 && length > 0) {
+  if (strcmp(topic, topic_cmd_lockout) == 0 && length > 0) {
     if ((char)payload[0] == '1') {
       digitalWrite(pin_lockout, LOW);
       lockout = true;
@@ -113,6 +139,9 @@ bool try_mqtt_reconnect() {
   if (mqttClient.connected()) {
     return true;
   }
+  if (WiFi.status() != WL_CONNECTED || cfg.mqttServer[0] == '\0') {
+    return false;  // nothing to connect to (yet)
+  }
   unsigned long now = millis();
   if (now - lasttry < 200) {
     // wait a little longer ..
@@ -121,7 +150,9 @@ bool try_mqtt_reconnect() {
   lasttry = now;
   Serial.print("Attempting MQTT connection...");
   // Attempt to connect
-  if (mqttClient.connect(HOSTNAME, mqtt_user, mqtt_password, topic_status_conn, false, true, "Offline")) {
+  const char* user = cfg.mqttUser[0] ? cfg.mqttUser : NULL;
+  const char* pass = (user && cfg.mqttPass[0]) ? cfg.mqttPass : NULL;
+  if (mqttClient.connect(cfg.hostname, user, pass, topic_status_conn, 0, true, "Offline")) {
     Serial.println("connected");
     // Once connected, publish an announcement...
     mqttClient.publish(topic_status_conn, "Online, HELLO", true);
@@ -148,7 +179,7 @@ void setup_ota() {
   // ArduinoOTA.setHostname("heatpumpOTA");
 
   // No authentication by default
-  ArduinoOTA.setPassword(ota_password);
+  ArduinoOTA.setPassword(cfg.otaPass);
 
   // Password can be set with it's md5 value as well
   // MD5(admin) = 21232f297a57a5a743894a0e4a801fc3
@@ -196,9 +227,15 @@ void setup() {
   pinMode(pin_burning, INPUT_PULLUP);
 
   Serial.begin(115200);
+  if (!configLoad()) {
+    Serial.println("No stored configuration, using defaults");
+  }
+  build_topics();
   LogamaticCAN.setup();
-  setup_wifi();
-  mqttClient.setServer(mqtt_server, mqtt_port);
+  bool wifiOk = setup_wifi(wifi_connect_timeout);
+  // No/unreachable WiFi: open the setup AP, the web interface stays reachable.
+  webconfigBegin(!wifiOk);
+  mqttClient.setServer(cfg.mqttServer, cfg.mqttPort);
   mqttClient.setCallback(callback);
   setup_ota();
 }
@@ -247,6 +284,8 @@ void loop() {
   }
   ArduinoOTA.handle();
   yield();
+  webconfigLoop();
+  yield();
 
   bool mqtt_connected = try_mqtt_reconnect();
   if (mqtt_connected) {
@@ -263,7 +302,7 @@ void loop() {
     int burner_on = !digitalRead(pin_burning);
     if (burner_on != _burner_on) {
       _burner_on = burner_on;
-      mqttPublish(TOPIC_PREFIX "status/burnerOn", burner_on ? "1" : "0", true);
+      mqttPublish(topic_burner_on, burner_on ? "1" : "0", true);
     }
 
     yield();
