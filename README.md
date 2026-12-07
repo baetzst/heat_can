@@ -5,20 +5,24 @@ It's purpose is to access the CAN bus of a Logamatic heating controller remotely
 It's just a wireless CAN interface, no magic here ;)
 It contains the [Arduino CAN library](https://github.com/sandeepmistry/arduino-CAN) as a subtree, because it required some patches for my ESP8266 setup.
 
-## Configuration
-There are no hardcoded settings any more. Everything is edited in a web interface and stored in flash (LittleFS, `/config.txt`):
-WiFi SSID/password, hostname, MQTT broker/port/user/password, topic prefix, OTA password and web password.
+## Web interface
+Tabs: **Status** (device, network, burner, CAN counters), **Settings**, **Firmware** and **CAN-Log**.
+The UI is German or English depending on the browser language. Status and CAN-Log are open, Settings and Firmware need the web password (no user name).
+
+**Settings** (stored in flash, LittleFS `/config.txt`): WiFi SSID/password, hostname, MQTT broker/port/user/password, topic prefix, web password, OTA password. Empty password fields keep the stored value.
 
 **First start / WiFi unreachable:** the device opens an access point `heat_can-<chipid>` (WPA2, password `heatcan-setup`).
-Connect to it, open `http://192.168.4.1/` (a captive portal redirect is active) and enter your settings.
+Connect to it and open `http://192.168.4.1/` (a captive portal redirect is active). The login page shows the default password `admin` as long as it has not been changed.
 If a WiFi is already configured but not reachable at boot (e.g. router rebooting), the AP stays up for 5 minutes without a client, then the device reboots and retries.
 
-**Normal operation:** open `http://<hostname or IP>/`.
-Login with the web password only (no user name). The default password `admin` is shown on the login page as long as it has not been changed. Empty password fields keep the stored value.
+**Firmware update:** upload the `heat_can_<version>.bin` on the Firmware tab. The device reboots after flashing.
+PlatformIO `espota` keeps working as well (OTA password, default `Donn1EfBu`; adjust `--auth` in `platformio.ini` if you change it).
 
-**CAN log:** `/log` shows the most recent CAN frames (RX and TX) live, with pause and filter. Kept in RAM only (last 128 frames), lost on reboot.
+**CAN-Log:** shows the most recent CAN frames (RX and TX) live, with pause and filter. Kept in RAM only (last 128 frames), lost on reboot.
 
-**Firmware update:** `http://<device>/update` (link on the config page) accepts the `.pio/build/nodemcuv2/firmware.bin` from `pio run`. The device reboots after flashing. (ArduinoOTA via PlatformIO `espota` keeps working with the OTA password; default `Donn1EfBu`, adjust `--auth` in `platformio.ini` if you change it.)
+## Versioning
+The version lives in `version.txt` (`MAJOR.MINOR.PATCH`). The build embeds it (plus the git commit) in the firmware, shows it on the Status and Firmware tabs, publishes it retained on `<prefix>status/version` and names the binary `heat_can_<version>.bin`.
+Release: bump `version.txt`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware and attaches the `.bin` to the release (the build fails if tag and `version.txt` differ).
 
 ## Pinout
 | MCP2515 | ESP8266 |

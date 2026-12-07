@@ -18,4 +18,5 @@ struct CanLogEntry {
 void canLogAdd(bool tx, uint32_t id, bool rtr, const uint8_t* data, uint8_t len);
 uint32_t canLogNext();                                   // sequence number of the next entry
 bool canLogGet(uint32_t seq, CanLogEntry& e);            // false if overwritten or not yet written
+void canLogCounts(uint32_t& rx, uint32_t& tx);           // frames seen since boot
 uint32_t canLogOldest();                                 // oldest sequence number still available

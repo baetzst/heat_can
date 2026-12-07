@@ -10,6 +10,7 @@ Based on Basic ESP8266 MQTT example and OTA Example
 
 #include "common.h"
 #include "config.h"
+#include "version.h"
 #include "webconfig.h"
 #include "logamaticCan.h"
 
@@ -26,6 +27,7 @@ static char topic_ping[TOPIC_BUF_SIZE];
 static char topic_status_lockout[TOPIC_BUF_SIZE];
 static char topic_cmd_lockout[TOPIC_BUF_SIZE];
 static char topic_burner_on[TOPIC_BUF_SIZE];
+static char topic_version[TOPIC_BUF_SIZE];
 
 static WiFiClient mqttSocket;
 PubSubClient mqttClient(mqttSocket);
@@ -48,6 +50,7 @@ static void build_topics() {
   buildTopic(topic_status_lockout, sizeof(topic_status_lockout), "status/lockout");
   buildTopic(topic_cmd_lockout, sizeof(topic_cmd_lockout), "cmd/lockout");
   buildTopic(topic_burner_on, sizeof(topic_burner_on), "status/burnerOn");
+  buildTopic(topic_version, sizeof(topic_version), "status/version");
 }
 
 // Returns true if connected to the configured network within timeoutMs.
@@ -156,6 +159,7 @@ bool try_mqtt_reconnect() {
     Serial.println("connected");
     // Once connected, publish an announcement...
     mqttClient.publish(topic_status_conn, "Online, HELLO", true);
+    mqttClient.publish(topic_version, FW_VERSION, true);
     // ... and resubscribe
     mqttClient.subscribe(topic_sub);
     mqttClient.subscribe(LogamaticCAN.send_topic);
@@ -227,6 +231,7 @@ void setup() {
   pinMode(pin_burning, INPUT_PULLUP);
 
   Serial.begin(115200);
+  Serial.println("\nheat_can " FW_VERSION " " FW_GIT);
   if (!configLoad()) {
     Serial.println("No stored configuration, using defaults");
   }

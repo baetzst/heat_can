@@ -42,16 +42,20 @@ jobs:
         run: pio run
 
       - name: Firmware size
-        run: ls -l .pio/build/nodemcuv2/firmware.bin
+        run: ls -l .pio/build/nodemcuv2/heat_can_*.bin
+
+      - name: Check tag matches version.txt
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
+        run: test "v$(cat version.txt)" = "${GITHUB_REF_NAME}"
 
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'espressif8266'
         with:
           name: heat_can-firmware
-          path: .pio/build/nodemcuv2/firmware.bin
+          path: .pio/build/nodemcuv2/heat_can_*.bin
 
       - name: Attach to release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
         uses: softprops/action-gh-release@v2
         with:
-          files: .pio/build/nodemcuv2/firmware.bin
+          files: .pio/build/nodemcuv2/heat_can_*.bin

@@ -2,6 +2,8 @@
 
 static CanLogEntry ring[CANLOG_SIZE];
 static uint32_t nextSeq = 0;
+static uint32_t rxCount = 0;
+static uint32_t txCount = 0;
 
 void canLogAdd(bool tx, uint32_t id, bool rtr, const uint8_t* data, uint8_t len) {
   CanLogEntry& e = ring[nextSeq % CANLOG_SIZE];
@@ -12,7 +14,13 @@ void canLogAdd(bool tx, uint32_t id, bool rtr, const uint8_t* data, uint8_t len)
   e.len = len > 8 ? 8 : len;
   memset(e.data, 0, sizeof(e.data));
   if (data) memcpy(e.data, data, e.len);
+  if (tx) txCount++; else rxCount++;
   nextSeq++;
+}
+
+void canLogCounts(uint32_t& rx, uint32_t& tx) {
+  rx = rxCount;
+  tx = txCount;
 }
 
 uint32_t canLogNext() {

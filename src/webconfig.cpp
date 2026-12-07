@@ -1,12 +1,21 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
-#include <Updater.h>
 #include <DNSServer.h>
+#include <Updater.h>
 
 #include "common.h"
 #include "config.h"
 #include "webconfig.h"
 #include "canlog.h"
+#include "logamaticCan.h"
+#include "version.h"
+
+// Web interface: Status (public), CAN log (public), Settings and Firmware (password).
+// Pages are rendered on the device; text is German or English depending on the
+// browser's Accept-Language header.
+
+extern volatile bool lockout;   // main.cpp
+extern int _burner_on;          // main.cpp (-1 = unknown)
 
 static ESP8266WebServer server(80);
 static DNSServer dns;
@@ -14,12 +23,50 @@ static bool portal = false;
 static unsigned long restartAt = 0;
 static unsigned long lastApClient = 0;
 static char sessionToken[17] = "";   // empty = nobody logged in
+static unsigned long sessionLast = 0;
 static bool updateAllowed = false;
-static const char* DEFAULT_WEB_PASS = "admin";
+static bool de = false;              // language of the current request
 
+static const char* DEFAULT_WEB_PASS = "admin";
 static const unsigned long PORTAL_LEAVE_MS = 120000;    // STA ok, nobody on the AP -> close AP
 static const unsigned long PORTAL_RESTART_MS = 300000;  // STA still down, nobody on the AP -> retry via reboot
+static const unsigned long SESSION_IDLE_MS = 30UL * 60UL * 1000UL;
 
+#define L(d, e) (de ? (d) : (e))
+
+// ---------------------------------------------------------------- style
+static const char CSS[] PROGMEM =
+  "body{background:#f8f9fa;color:#212529;font:16px/1.5 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;margin:0}"
+  ".wrap{max-width:600px;margin:0 auto;padding:0 12px 24px}"
+  "nav{background:#007bff;border-radius:.25rem;margin:16px 0;padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center}"
+  "nav h1{color:#fff;font-size:1.25rem;font-weight:700;margin:0 14px 0 0}"
+  "nav a{color:rgba(255,255,255,.7);text-decoration:none;padding:.5rem .6rem}"
+  "nav a.on,nav a:hover{color:#fff}nav .r{margin:0 0 0 auto}"
+  ".card{background:#fff;border:1px solid rgba(0,0,0,.125);border-radius:.25rem;margin-bottom:16px}"
+  ".card h6{margin:0;background:#6c757d;color:#fff;padding:.7rem 1.25rem;font-size:1rem;font-weight:500;border-radius:.2rem .2rem 0 0}"
+  ".card .b{padding:1.25rem 1.25rem .25rem}"
+  ".row{display:flex;flex-wrap:wrap;align-items:center;margin-bottom:1rem}"
+  ".row>label{flex:0 0 33%;padding-right:12px;box-sizing:border-box}"
+  ".row .v{flex:1 1 0;min-width:0}"
+  "input,select{width:100%;box-sizing:border-box;height:calc(1.5em + .75rem + 2px);padding:.375rem .75rem;font:inherit;"
+  "border:1px solid #ced4da;border-radius:.25rem;background:#fff}"
+  "input:disabled{background:#e9ecef}input[type=checkbox]{width:auto;height:auto;margin-right:.5rem}"
+  ".ck{display:block}"
+  ".btn{display:inline-block;padding:.375rem .75rem;font:inherit;color:#fff;background:#007bff;border:1px solid #007bff;"
+  "border-radius:.25rem;cursor:pointer;margin:0 .5rem 1rem 0}"
+  ".btn.o{background:transparent;border-color:rgba(255,255,255,.6);padding:.2rem .5rem;font-size:.875rem;margin:0}"
+  ".btn.g{background:#6c757d;border-color:#6c757d}.btn.x{background:#dc3545;border-color:#dc3545}"
+  ".btn.w{display:block;width:100%;margin-right:0}.btn:disabled{opacity:.6}"
+  ".alert{padding:.75rem 1.25rem;border-radius:.25rem;margin-bottom:1rem}"
+  ".ok{background:#d4edda;color:#155724}.er{background:#f8d7da;color:#721c24}.wa{background:#fff3cd;color:#856404}"
+  ".bar{position:relative;height:calc(1.5em + .75rem + 2px);background:#e9ecef;border:1px solid #ced4da;border-radius:.25rem;overflow:hidden}"
+  ".bar i{display:block;height:100%;background:#007bff}"
+  ".bar span{position:absolute;left:0;right:0;top:0;line-height:calc(1.5em + .75rem);text-align:center;color:#212529}"
+  "pre{background:#111;color:#ddd;padding:.5rem;height:55vh;overflow:auto;font-size:.8rem;margin:0 0 1rem}"
+  "small{color:#6c757d}"
+  "@media(max-width:576px){.row>label{flex:0 0 100%;margin-bottom:.3rem}}";
+
+// ---------------------------------------------------------------- helpers
 static String esc(const String& s) {
   String o;
   o.reserve(s.length() + 8);
@@ -37,178 +84,317 @@ static String esc(const String& s) {
   return o;
 }
 
-static bool isAuthed() {
-  if (sessionToken[0] == '\0' || !server.hasHeader("Cookie")) return false;
-  String want = String("sid=") + sessionToken;
-  return server.header("Cookie").indexOf(want) >= 0;
+static void initLang() {
+  de = false;
+  if (server.hasHeader("Accept-Language")) {
+    de = server.header("Accept-Language").substring(0, 2).equalsIgnoreCase("de");
+  }
 }
 
-static void redirectHome() {
-  server.sendHeader("Location", "/", true);
+static bool isAuthed() {
+  if (sessionToken[0] == '\0' || !server.hasHeader("Cookie")) return false;
+  if (millis() - sessionLast > SESSION_IDLE_MS) {
+    sessionToken[0] = '\0';
+    return false;
+  }
+  String want = String("sid=") + sessionToken;
+  if (server.header("Cookie").indexOf(want) < 0) return false;
+  sessionLast = millis();
+  return true;
+}
+
+static void redirectTo(const char* url) {
+  server.sendHeader("Location", url, true);
   server.send(302, "text/plain", "");
 }
 
-// Protected handlers: send unauthenticated clients to the login page.
+// For POST handlers: unauthenticated clients are sent to the login.
 static bool authOk() {
   if (isAuthed()) return true;
-  redirectHome();
+  redirectTo("/settings");
   return false;
 }
 
-static void pageHead(String& p) {
+static void navLink(String& p, const char* href, const char* text, bool on) {
+  p += F("<a href=\""); p += href; p += '"';
+  if (on) p += F(" class=\"on\"");
+  p += '>'; p += text; p += F("</a>");
+}
+
+static void head(String& p, const char* tab, bool refresh = false) {
   p += F("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>heat_can</title><style>"
-         "body{font-family:sans-serif;max-width:34em;margin:1em auto;padding:0 1em}"
-         "fieldset{margin:1em 0}label{display:block;margin:.6em 0 .1em}"
-         "input[type=text],input[type=password],input[type=number],select{width:100%;box-sizing:border-box;padding:.3em}"
-         "button{padding:.5em 1em;margin:.3em .3em .3em 0}small{color:#666}"
-         "table td{padding:.1em .8em .1em 0}"
-         "</style></head><body><h2>heat_can</h2>");
-}
-
-static void sendMessage(int code, const String& msg) {
-  String p;
-  pageHead(p);
-  p += F("<p>");
-  p += esc(msg);
-  p += F("</p><p><a href=\"/\">Back</a></p></body></html>");
-  server.send(code, "text/html", p);
-}
-
-static void handleLoginPage() {
-  String p;
-  pageHead(p);
-  p += F("<form method=\"POST\" action=\"/login\"><fieldset><legend>Login</legend>");
-  if (server.hasArg("err")) p += F("<p><b>Wrong password.</b></p>");
-  p += F("<label>Password</label><input type=\"password\" name=\"pw\" autofocus>");
-  if (strcmp(cfg.webPass, DEFAULT_WEB_PASS) == 0) {
-    p += F("<p><small>Default password: <b>admin</b> &ndash; please change it after logging in.</small></p>");
+         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+  if (refresh) p += F("<meta http-equiv=\"refresh\" content=\"5\">");
+  p += F("<title>heat_can</title><link rel=\"stylesheet\" href=\"/s.css\"></head>"
+         "<body><div class=\"wrap\"><nav><h1>heat_can</h1>");
+  navLink(p, "/", "Status", strcmp(tab, "status") == 0);
+  navLink(p, "/settings", L("Einstellungen", "Settings"), strcmp(tab, "settings") == 0);
+  navLink(p, "/firmware", "Firmware", strcmp(tab, "firmware") == 0);
+  navLink(p, "/log", "CAN-Log", strcmp(tab, "log") == 0);
+  if (isAuthed()) {
+    p += F("<form method=\"POST\" action=\"/logout\" class=\"r\"><button class=\"btn o\">");
+    p += L("Abmelden", "Logout");
+    p += F("</button></form>");
   }
-  p += F("<button type=\"submit\">Login</button></fieldset></form></body></html>");
+  p += F("</nav>");
+}
+
+static void sendPage(String& p) {
+  p += F("</div></body></html>");
+  server.sendHeader("Cache-Control", "no-store");
   server.send(200, "text/html", p);
 }
 
+static void cardOpen(String& p, const char* title) {
+  p += F("<div class=\"card\"><h6>"); p += title; p += F("</h6><div class=\"b\">");
+}
+static void cardClose(String& p) { p += F("</div></div>"); }
+
+// kind: ok | er | wa ; html must already be safe
+static void alertBox(String& p, const char* kind, const String& html) {
+  p += F("<div class=\"alert "); p += kind; p += F("\">"); p += html; p += F("</div>");
+}
+
+static void rowOpen(String& p, const char* label) {
+  p += F("<div class=\"row\"><label>"); p += label; p += F("</label><div class=\"v\">");
+}
+static void rowClose(String& p) { p += F("</div></div>"); }
+
+static void rowRO(String& p, const char* label, const String& val) {
+  rowOpen(p, label);
+  p += F("<input type=\"text\" disabled value=\""); p += esc(val); p += F("\">");
+  rowClose(p);
+}
+
+static void rowIn(String& p, const char* label, const char* name, const String& val,
+                  const char* type = "text", int maxlen = 64, const char* placeholder = nullptr) {
+  rowOpen(p, label);
+  p += F("<input type=\""); p += type; p += F("\" name=\""); p += name;
+  p += F("\" maxlength=\""); p += maxlen; p += F("\" value=\""); p += esc(val); p += '"';
+  if (placeholder) { p += F(" placeholder=\""); p += placeholder; p += '"'; }
+  if (strcmp(type, "password") == 0) p += F(" autocomplete=\"new-password\"");
+  p += '>';
+  rowClose(p);
+}
+
+static void rowCheck(String& p, const char* name, const char* text) {
+  p += F("<div class=\"row\"><label></label><div class=\"v\"><label class=\"ck\"><input type=\"checkbox\" name=\"");
+  p += name; p += F("\" value=\"1\">"); p += text; p += F("</label></div></div>");
+}
+
+static void rowBar(String& p, const char* label, int percent, const String& text) {
+  if (percent < 0) percent = 0;
+  if (percent > 100) percent = 100;
+  rowOpen(p, label);
+  p += F("<div class=\"bar\"><i style=\"width:"); p += percent; p += F("%\"></i><span>");
+  p += esc(text); p += F("</span></div>");
+  rowClose(p);
+}
+
+// Waits until the device answers again after a reboot, then opens the status page.
+static const char RELOAD_JS[] PROGMEM =
+  "<script>setTimeout(function w(){fetch('/',{cache:'no-store'}).then(function(){location.href='/'})"
+  ".catch(function(){setTimeout(w,2000)})},6000)</script>";
+
+static void messagePage(const char* tab, const char* kind, const String& html, bool waitReboot) {
+  String p;
+  head(p, tab);
+  alertBox(p, kind, html);
+  if (waitReboot) p += FPSTR(RELOAD_JS);
+  sendPage(p);
+}
+
+static String uptimeStr() {
+  unsigned long s = millis() / 1000;
+  char b[32];
+  snprintf(b, sizeof(b), "%lud %02lu:%02lu:%02lu", s / 86400, (s / 3600) % 24, (s / 60) % 60, s % 60);
+  return String(b);
+}
+
+// ---------------------------------------------------------------- login
+static void loginPage(const char* tab, const char* next) {
+  String p;
+  head(p, tab);
+  cardOpen(p, L("Anmeldung", "Login"));
+  p += F("<form method=\"POST\" action=\"/login\"><input type=\"hidden\" name=\"next\" value=\"");
+  p += next; p += F("\">");
+  if (server.hasArg("err")) alertBox(p, "er", L("Falsches Passwort.", "Wrong password."));
+  if (strcmp(cfg.webPass, DEFAULT_WEB_PASS) == 0) {
+    alertBox(p, "wa", de ? F("Standardpasswort: <b>admin</b>. Bitte nach der Anmeldung &auml;ndern.")
+                         : F("Default password: <b>admin</b>. Please change it after logging in."));
+  }
+  rowOpen(p, L("Passwort", "Password"));
+  p += F("<input type=\"password\" name=\"pw\" autofocus>");
+  rowClose(p);
+  p += F("<button class=\"btn w\" type=\"submit\">");
+  p += L("Anmelden", "Login");
+  p += F("</button></form>");
+  cardClose(p);
+  sendPage(p);
+}
+
 static void handleLogin() {
+  initLang();
+  String next = server.arg("next");
+  const char* target = next == "/firmware" ? "/firmware" : "/settings";
   if (server.arg("pw") == String(cfg.webPass)) {
     snprintf(sessionToken, sizeof(sessionToken), "%08x%08x", (unsigned)RANDOM_REG32, (unsigned)RANDOM_REG32);
+    sessionLast = millis();
     server.sendHeader("Set-Cookie", String("sid=") + sessionToken + "; Path=/; HttpOnly; SameSite=Strict");
-    redirectHome();
+    redirectTo(target);
   } else {
     delay(500);  // slow down guessing
-    server.sendHeader("Location", "/?err=1", true);
-    server.send(302, "text/plain", "");
+    redirectTo(next == "/firmware" ? "/firmware?err=1" : "/settings?err=1");
   }
 }
 
 static void handleLogout() {
   sessionToken[0] = '\0';
-  redirectHome();
+  redirectTo("/");
 }
 
-static void handleRoot() {
-  if (!isAuthed()) {
-    handleLoginPage();
+// ---------------------------------------------------------------- status
+static void handleStatus() {
+  initLang();
+  if (portal && !configHasWifi()) {   // first setup: go straight to the settings
+    redirectTo("/settings");
     return;
   }
   String p;
-  p.reserve(5000);
-  pageHead(p);
+  p.reserve(4000);
+  head(p, "status", true);
 
-  bool sta = WiFi.status() == WL_CONNECTED;
-  p += F("<fieldset><legend>Status</legend><table>");
-  p += F("<tr><td>WiFi</td><td>");
-  if (sta) {
-    p += esc(WiFi.SSID()); p += F(" (");
-    p += WiFi.localIP().toString(); p += F(", ");
-    p += WiFi.RSSI(); p += F(" dBm)");
-  } else {
-    p += F("not connected");
-  }
-  p += F("</td></tr><tr><td>MQTT</td><td>");
-  if (mqttClient.connected()) p += F("connected");
-  else { p += F("disconnected (state "); p += mqttClient.state(); p += ')'; }
-  p += F("</td></tr><tr><td>Uptime</td><td>");
-  p += millis() / 1000; p += F(" s</td></tr><tr><td>Free heap</td><td>");
-  p += ESP.getFreeHeap(); p += F(" bytes</td></tr>");
   if (portal) {
-    p += F("<tr><td>Setup AP</td><td>active</td></tr>");
+    alertBox(p, "wa", L("Setup-Access-Point ist aktiv.", "Setup access point is active."));
   }
-  p += F("</table></fieldset>");
 
+  cardOpen(p, L("Ger&auml;t", "Device"));
+  String ver = FW_VERSION;
+  if (FW_GIT[0]) { ver += " ("; ver += FW_GIT; ver += ')'; }
+  rowRO(p, "Version", ver);
+  rowRO(p, "Uptime", uptimeStr());
+  rowRO(p, L("Freier Speicher", "Free memory"), String(ESP.getFreeHeap()) + " B");
+  cardClose(p);
+
+  cardOpen(p, L("Netzwerk", "Network"));
+  bool sta = WiFi.status() == WL_CONNECTED;
+  rowRO(p, "WLAN", sta ? WiFi.SSID() : String(L("nicht verbunden", "not connected")));
+  if (sta) {
+    rowRO(p, "IP", WiFi.localIP().toString());
+    int rssi = WiFi.RSSI();
+    rowBar(p, L("Signal", "Signal"), 2 * (rssi + 100), String(rssi) + " dBm");
+  }
+  String mq;
+  if (mqttClient.connected()) mq = L("verbunden", "connected");
+  else mq = String(L("getrennt", "disconnected")) + " (rc " + mqttClient.state() + ")";
+  rowRO(p, "MQTT", mq);
+  cardClose(p);
+
+  cardOpen(p, L("Heizung", "Heating"));
+  rowRO(p, L("Brenner", "Burner"), _burner_on < 0 ? String("-") : String(_burner_on ? L("an", "on") : L("aus", "off")));
+  rowRO(p, L("Sperre (Lockout)", "Lockout"), lockout ? L("aktiv", "active") : L("inaktiv", "inactive"));
+  uint32_t rx, tx;
+  canLogCounts(rx, tx);
+  rowRO(p, L("CAN-Frames", "CAN frames"), String("RX ") + rx + " / TX " + tx);
+  String err = "-";
+  if (LogamaticCAN._eflg >= 0) {
+    char b[48];
+    snprintf(b, sizeof(b), "EFLG %02X, TEC %d, REC %d, ROF %u", LogamaticCAN._eflg, LogamaticCAN._tec,
+             LogamaticCAN._rec, LogamaticCAN._recv_overflows);
+    err = b;
+  }
+  rowRO(p, L("CAN-Fehler", "CAN errors"), err);
+  cardClose(p);
+  sendPage(p);
+}
+
+// ---------------------------------------------------------------- settings
+static void settingsPage(const Config& c, const String& alertHtml, const char* alertKind) {
+  if (!isAuthed()) {
+    loginPage("settings", "/settings");
+    return;
+  }
+  String p;
+  p.reserve(6000);
+  head(p, "settings");
+  if (alertHtml.length()) alertBox(p, alertKind, alertHtml);
+
+  const char* keep = L("(unver\xC3\xA4ndert)", "(unchanged)");
   p += F("<form method=\"POST\" action=\"/save\">");
 
-  p += F("<fieldset><legend>WiFi</legend>"
-         "<label>SSID</label><input type=\"text\" name=\"ssid\" maxlength=\"32\" value=\"");
-  p += esc(cfg.wifiSsid);
-  p += F("\"><label>Password <small>(empty = keep, 8-63 chars)</small></label>"
-         "<input type=\"password\" name=\"wpass\" maxlength=\"63\" autocomplete=\"new-password\">"
-         "<label><input type=\"checkbox\" name=\"clearwpass\" value=\"1\"> open network (clear password)</label>"
-         "<label>Hostname</label><input type=\"text\" name=\"hostname\" maxlength=\"32\" value=\"");
-  p += esc(cfg.hostname);
-  p += F("\"></fieldset>");
+  cardOpen(p, "WLAN");
+  rowIn(p, "SSID", "ssid", c.wifiSsid, "text", 32);
+  rowIn(p, L("Passwort", "Password"), "wpass", "", "password", 63, c.wifiPass[0] ? keep : nullptr);
+  rowCheck(p, "clearwpass", L("Offenes Netz (Passwort l\xC3\xB6schen)", "Open network (clear password)"));
+  rowIn(p, "Hostname", "hostname", c.hostname, "text", 32);
+  cardClose(p);
 
-  p += F("<fieldset><legend>MQTT</legend>"
-         "<label>Broker</label><input type=\"text\" name=\"mserver\" maxlength=\"64\" value=\"");
-  p += esc(cfg.mqttServer);
-  p += F("\"><label>Port</label><input type=\"number\" name=\"mport\" min=\"1\" max=\"65535\" value=\"");
-  p += cfg.mqttPort;
-  p += F("\"><label>User <small>(empty = anonymous)</small></label>"
-         "<input type=\"text\" name=\"muser\" maxlength=\"32\" value=\"");
-  p += esc(cfg.mqttUser);
-  p += F("\"><label>Password <small>(empty = keep)</small></label>"
-         "<input type=\"password\" name=\"mpass\" maxlength=\"64\" autocomplete=\"new-password\">"
-         "<label><input type=\"checkbox\" name=\"clearmpass\" value=\"1\"> clear MQTT password</label>"
-         "<label>Topic prefix</label><input type=\"text\" name=\"prefix\" maxlength=\"62\" value=\"");
-  p += esc(cfg.topicPrefix);
-  p += F("\"></fieldset>");
+  cardOpen(p, "MQTT");
+  rowIn(p, "Broker", "mserver", c.mqttServer, "text", 64);
+  rowIn(p, "Port", "mport", String(c.mqttPort), "number", 5);
+  rowIn(p, L("Benutzer", "User"), "muser", c.mqttUser, "text", 32);
+  rowIn(p, L("Passwort", "Password"), "mpass", "", "password", 64, c.mqttPass[0] ? keep : nullptr);
+  rowCheck(p, "clearmpass", L("Passwort l\xC3\xB6schen", "Clear password"));
+  rowIn(p, L("Topic-Pr\xC3\xA4""fix", "Topic prefix"), "prefix", c.topicPrefix, "text", 62);
+  cardClose(p);
 
-  p += F("<fieldset><legend>Passwords</legend>"
-         "<label>OTA password <small>(empty = keep)</small></label>"
-         "<input type=\"password\" name=\"ota\" maxlength=\"32\" autocomplete=\"new-password\">"
-         "<label>Web interface password <small>(empty = keep, min. 4 chars)</small></label>"
-         "<input type=\"password\" name=\"web\" maxlength=\"32\" autocomplete=\"new-password\">"
-         "</fieldset>");
+  cardOpen(p, L("Sicherheit", "Security"));
+  rowIn(p, L("Neues Passwort", "New password"), "web", "", "password", 32, keep);
+  rowIn(p, L("Wiederholen", "Repeat"), "web2", "", "password", 32);
+  rowIn(p, "OTA", "ota", "", "password", 32, keep);
+  cardClose(p);
 
-  p += F("<button type=\"submit\">Save &amp; reboot</button></form>"
-         "<form method=\"GET\" action=\"/log\" style=\"display:inline\"><button>CAN log</button></form>"
-         "<form method=\"GET\" action=\"/update\" style=\"display:inline\"><button>Firmware update</button></form>"
-         "<form method=\"POST\" action=\"/logout\" style=\"display:inline\"><button>Log out</button></form>"
-         "<form method=\"POST\" action=\"/reboot\" style=\"display:inline\"><button>Reboot</button></form>"
-         "<form method=\"POST\" action=\"/reset\" style=\"display:inline\" "
-         "onsubmit=\"return confirm('Reset all settings to defaults?')\"><button>Factory reset</button></form>"
-         "</body></html>");
-  server.send(200, "text/html", p);
+  p += F("<button class=\"btn w\" type=\"submit\">");
+  p += L("Speichern &amp; Neustart", "Save &amp; reboot");
+  p += F("</button></form><div style=\"height:16px\"></div>");
+
+  cardOpen(p, L("Wartung", "Maintenance"));
+  p += F("<form method=\"POST\" action=\"/reboot\" style=\"display:inline\"><button class=\"btn g\">");
+  p += L("Neu starten", "Reboot");
+  p += F("</button></form><form method=\"POST\" action=\"/reset\" style=\"display:inline\" onsubmit=\"return confirm('");
+  p += L("Alle Einstellungen zur\xC3\xBC""cksetzen?", "Reset all settings?");
+  p += F("')\"><button class=\"btn x\">");
+  p += L("Werkseinstellungen", "Factory reset");
+  p += F("</button></form>");
+  cardClose(p);
+  sendPage(p);
+}
+
+static void handleSettings() {
+  initLang();
+  settingsPage(cfg, server.hasArg("err") ? String(L("Falsches Passwort.", "Wrong password.")) : String(""), "er");
 }
 
 static void handleSave() {
+  initLang();
   if (!authOk()) return;
   Config n = cfg;
+  const char* msg = nullptr;
 
   String ssid = server.arg("ssid");
-  if (ssid.length() < 1 || ssid.length() > 32) return sendMessage(400, "SSID must be 1-32 characters.");
+  if (ssid.length() < 1 || ssid.length() > 32) msg = L("SSID muss 1-32 Zeichen lang sein.", "SSID must be 1-32 characters.");
   configCopyStr(n.wifiSsid, sizeof(n.wifiSsid), ssid);
 
   if (server.arg("clearwpass") == "1") {
     n.wifiPass[0] = '\0';
   } else if (server.arg("wpass").length() > 0) {
     size_t l = server.arg("wpass").length();
-    if (l < 8 || l > 63) return sendMessage(400, "WiFi password must be 8-63 characters.");
+    if (l < 8 || l > 63) msg = L("WLAN-Passwort muss 8-63 Zeichen lang sein.", "WiFi password must be 8-63 characters.");
     configCopyStr(n.wifiPass, sizeof(n.wifiPass), server.arg("wpass"));
   }
 
   String host = server.arg("hostname");
-  if (host.length() < 1 || host.length() > 32) return sendMessage(400, "Hostname must be 1-32 characters.");
-  for (size_t i = 0; i < host.length(); i++) {
-    char c = host[i];
-    if (!(isalnum((unsigned char)c) || c == '-')) return sendMessage(400, "Hostname: only letters, digits and '-'.");
+  bool hostOk = host.length() >= 1 && host.length() <= 32;
+  for (size_t i = 0; hostOk && i < host.length(); i++) {
+    if (!(isalnum((unsigned char)host[i]) || host[i] == '-')) hostOk = false;
   }
+  if (!hostOk) msg = L("Hostname: 1-32 Zeichen, nur Buchstaben, Ziffern und '-'.", "Hostname: 1-32 characters, only letters, digits and '-'.");
   configCopyStr(n.hostname, sizeof(n.hostname), host);
 
   configCopyStr(n.mqttServer, sizeof(n.mqttServer), server.arg("mserver"));
   long port = server.arg("mport").toInt();
-  if (port < 1 || port > 65535) return sendMessage(400, "MQTT port must be 1-65535.");
-  n.mqttPort = (uint16_t)port;
+  if (port < 1 || port > 65535) msg = L("MQTT-Port muss 1-65535 sein.", "MQTT port must be 1-65535.");
+  else n.mqttPort = (uint16_t)port;
   configCopyStr(n.mqttUser, sizeof(n.mqttUser), server.arg("muser"));
   if (server.arg("clearmpass") == "1") {
     n.mqttPass[0] = '\0';
@@ -220,44 +406,143 @@ static void handleSave() {
 
   if (server.arg("ota").length() > 0) configCopyStr(n.otaPass, sizeof(n.otaPass), server.arg("ota"));
   if (server.arg("web").length() > 0) {
-    if (server.arg("web").length() < 4) return sendMessage(400, "Web password must be at least 4 characters.");
+    if (server.arg("web").length() < 4) msg = L("Web-Passwort: mindestens 4 Zeichen.", "Web password: at least 4 characters.");
+    else if (server.arg("web") != server.arg("web2")) msg = L("Die Passw\xC3\xB6rter stimmen nicht \xC3\xBC""berein.", "The passwords do not match.");
     configCopyStr(n.webPass, sizeof(n.webPass), server.arg("web"));
+  }
+
+  if (msg) {
+    settingsPage(n, esc(msg), "er");
+    return;
   }
 
   Config old = cfg;
   cfg = n;
   if (!configSave()) {
     cfg = old;
-    return sendMessage(500, "Saving to flash failed. Nothing was changed.");
+    settingsPage(cfg, L("Speichern im Flash fehlgeschlagen. Nichts wurde ge\xC3\xA4ndert.", "Saving to flash failed. Nothing was changed."), "er");
+    return;
   }
-  sendMessage(200, "Saved. Rebooting ... reload this page in a few seconds "
-                   "(if the WiFi data is wrong, the setup AP comes up again).");
+  messagePage("settings", "ok",
+              de ? F("Gespeichert. Das Ger&auml;t startet neu &hellip; (Ist das WLAN falsch, erscheint wieder der Setup-Access-Point.)")
+                 : F("Saved. Rebooting &hellip; (If the WiFi data is wrong, the setup access point comes up again.)"),
+              true);
   restartAt = millis() + 1500;
 }
 
 static void handleReboot() {
+  initLang();
   if (!authOk()) return;
-  sendMessage(200, "Rebooting ...");
+  messagePage("settings", "ok", L("Neustart &hellip;", "Rebooting &hellip;"), true);
   restartAt = millis() + 1500;
 }
 
 static void handleReset() {
+  initLang();
   if (!authOk()) return;
   configReset();
-  sendMessage(200, "All settings deleted. Rebooting into setup mode (default web password: admin) ...");
+  messagePage("settings", "ok",
+              de ? F("Alle Einstellungen gel&ouml;scht. Neustart im Setup-Modus (Standardpasswort: admin) &hellip;")
+                 : F("All settings deleted. Rebooting into setup mode (default password: admin) &hellip;"),
+              true);
   restartAt = millis() + 1500;
 }
 
-static void handleLogPage() {
-  if (!authOk()) return;
+// ---------------------------------------------------------------- firmware
+static void handleFirmware() {
+  initLang();
+  if (!isAuthed()) {
+    loginPage("firmware", "/firmware");
+    return;
+  }
   String p;
-  pageHead(p);
-  p += F("<p><a href=\"/\">Back</a> &nbsp; <button id=\"pause\">Pause</button>"
-         "<button id=\"clear\">Clear</button> <input type=\"text\" id=\"flt\" placeholder=\"filter (e.g. id or RX)\" "
-         "style=\"width:12em\"></p>"
-         "<pre id=\"out\" style=\"background:#111;color:#ddd;padding:.5em;height:60vh;overflow:auto;font-size:.8em\"></pre>"
-         "<small>Last frames since boot, kept in RAM only. Time = uptime in seconds.</small>"
-         "<script>"
+  p.reserve(4000);
+  head(p, "firmware");
+  cardOpen(p, "Firmware");
+  rowRO(p, L("Installierte Version", "Installed version"), FW_VERSION);
+  String build = String(__DATE__) + " " + __TIME__;
+  if (FW_GIT[0]) { build += " ("; build += FW_GIT; build += ')'; }
+  rowRO(p, "Build", build);
+  rowOpen(p, L("Update-Datei", "Update file"));
+  p += F("<input type=\"file\" id=\"f\" accept=\".bin\">");
+  rowClose(p);
+  p += F("<div id=\"pb\" class=\"bar\" style=\"display:none;margin-bottom:1rem\"><i id=\"pi\" style=\"width:0\"></i><span id=\"pt\"></span></div>"
+         "<div id=\"msg\"></div>"
+         "<button class=\"btn w\" id=\"go\">");
+  p += L("Hochladen &amp; Flashen", "Upload &amp; flash");
+  p += F("</button>");
+  cardClose(p);
+  p += F("<script>var f=document.getElementById('f'),go=document.getElementById('go'),pb=document.getElementById('pb'),"
+         "pi=document.getElementById('pi'),pt=document.getElementById('pt'),msg=document.getElementById('msg');"
+         "function show(k,t){msg.innerHTML='<div class=\"alert '+k+'\">'+t+'</div>'}"
+         "function wait(){setTimeout(function w(){fetch('/',{cache:'no-store'}).then(function(){location.href='/'})"
+         ".catch(function(){setTimeout(w,2000)})},6000)}"
+         "go.onclick=function(){if(!f.files.length)return;var x=new XMLHttpRequest(),d=new FormData();"
+         "d.append('firmware',f.files[0]);go.disabled=true;pb.style.display='block';msg.innerHTML='';"
+         "x.upload.onprogress=function(e){if(e.lengthComputable){var q=Math.round(e.loaded*100/e.total);"
+         "pi.style.width=q+'%';pt.textContent=q+'%'}};"
+         "x.onload=function(){if(x.status==200){show('ok','");
+  p += L("Update erfolgreich. Das Ger&auml;t startet neu &hellip;", "Update successful. Rebooting &hellip;");
+  p += F("');wait()}else{go.disabled=false;show('er',x.status==401?'");
+  p += L("Sitzung abgelaufen, bitte neu anmelden.", "Session expired, please log in again.");
+  p += F("':x.responseText)}};"
+         "x.onerror=function(){go.disabled=false;show('er','");
+  p += L("Verbindungsfehler.", "Connection error.");
+  p += F("')};x.open('POST','/update');x.send(d)}</script>");
+  sendPage(p);
+}
+
+static void handleUpdateDone() {
+  if (!isAuthed()) {
+    server.send(401, "text/plain", "login required");
+    return;
+  }
+  if (Update.hasError()) {
+    server.send(500, "text/plain", String("Update failed (error ") + Update.getError() + "). Nothing was changed.");
+  } else {
+    server.send(200, "text/plain", "OK");
+    restartAt = millis() + 1500;
+  }
+}
+
+static void handleUpdateUpload() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    updateAllowed = isAuthed();
+    if (!updateAllowed) return;
+    WiFiUDP::stopAll();
+    uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+    if (!Update.begin(maxSpace)) Update.printError(Serial);
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (updateAllowed && !Update.hasError() && Update.write(up.buf, up.currentSize) != up.currentSize) {
+      Update.printError(Serial);
+    }
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (updateAllowed && !Update.end(true)) Update.printError(Serial);
+    updateAllowed = false;
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    if (updateAllowed) Update.end();
+    updateAllowed = false;
+  }
+}
+
+// ---------------------------------------------------------------- CAN log
+static void handleLogPage() {
+  initLang();
+  String p;
+  p.reserve(3500);
+  head(p, "log");
+  cardOpen(p, "CAN-Log");
+  p += F("<p><button class=\"btn g\" id=\"pause\">Pause</button><button class=\"btn g\" id=\"clear\">");
+  p += L("Leeren", "Clear");
+  p += F("</button><input type=\"text\" id=\"flt\" style=\"width:11em;display:inline-block;vertical-align:top\" placeholder=\"");
+  p += L("Filter (ID, RX, TX)", "Filter (ID, RX, TX)");
+  p += F("\"></p><pre id=\"out\"></pre><p><small>");
+  p += L("Die letzten Frames seit dem Start, nur im RAM. Zeit = Uptime in Sekunden.",
+         "Most recent frames since boot, kept in RAM only. Time = uptime in seconds.");
+  p += F("</small></p>");
+  cardClose(p);
+  p += F("<script>"
          "var seq=0,paused=false,lines=[],out=document.getElementById('out'),flt=document.getElementById('flt');"
          "function draw(){var f=flt.value.toLowerCase();var v=f?lines.filter(function(l){return l.toLowerCase().indexOf(f)>=0}):lines;"
          "var atEnd=out.scrollTop+out.clientHeight>=out.scrollHeight-20;out.textContent=v.join('\\n');if(atEnd)out.scrollTop=out.scrollHeight}"
@@ -265,21 +550,16 @@ static void handleLogPage() {
          "document.getElementById('clear').onclick=function(){lines=[];draw()};"
          "flt.oninput=draw;"
          "function poll(){if(paused){setTimeout(poll,1000);return}"
-         "fetch('/log/data?since='+seq,{credentials:'same-origin'}).then(function(r){"
-         "if(!r.ok){location.href='/';throw 0}return r.text()}).then(function(t){"
+         "fetch('/log/data?since='+seq,{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){"
          "var l=t.split('\\n');seq=parseInt(l[0]);var n=l.slice(1).filter(function(x){return x});"
          "if(n.length){lines=lines.concat(n);if(lines.length>1000)lines=lines.slice(-1000);draw()}"
          "}).catch(function(){}).then(function(){setTimeout(poll,1000)})}"
          "poll();"
-         "</script></body></html>");
-  server.send(200, "text/html", p);
+         "</script>");
+  sendPage(p);
 }
 
 static void handleLogData() {
-  if (!isAuthed()) {
-    server.send(401, "text/plain", "login required");
-    return;
-  }
   uint32_t next = canLogNext();
   uint32_t since = server.arg("since").toInt();
   uint32_t start = since;
@@ -308,54 +588,16 @@ static void handleLogData() {
   server.send(200, "text/plain", out);
 }
 
-static void handleUpdatePage() {
-  if (!authOk()) return;
-  String p;
-  pageHead(p);
-  p += F("<form method=\"POST\" action=\"/update\" enctype=\"multipart/form-data\">"
-         "<fieldset><legend>Firmware update</legend>"
-         "<label>firmware.bin</label><input type=\"file\" name=\"firmware\" accept=\".bin\" required>"
-         "<p><button type=\"submit\">Upload &amp; flash</button> <a href=\"/\">Back</a></p>"
-         "</fieldset></form></body></html>");
-  server.send(200, "text/html", p);
-}
-
-static void handleUpdateDone() {
-  if (!authOk()) return;
-  if (Update.hasError()) {
-    sendMessage(500, String("Update failed (error ") + Update.getError() + "). Nothing was changed.");
-  } else {
-    sendMessage(200, "Update OK. Rebooting ...");
-    restartAt = millis() + 1500;
-  }
-}
-
-static void handleUpdateUpload() {
-  HTTPUpload& up = server.upload();
-  if (up.status == UPLOAD_FILE_START) {
-    updateAllowed = isAuthed();
-    if (!updateAllowed) return;
-    WiFiUDP::stopAll();
-    uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
-    if (!Update.begin(maxSpace)) Update.printError(Serial);
-  } else if (up.status == UPLOAD_FILE_WRITE) {
-    if (updateAllowed && !Update.hasError() && Update.write(up.buf, up.currentSize) != up.currentSize) {
-      Update.printError(Serial);
-    }
-  } else if (up.status == UPLOAD_FILE_END) {
-    if (updateAllowed && !Update.end(true)) Update.printError(Serial);
-    updateAllowed = false;
-  } else if (up.status == UPLOAD_FILE_ABORTED) {
-    if (updateAllowed) Update.end();
-    updateAllowed = false;
-  }
+// ---------------------------------------------------------------- misc
+static void handleCss() {
+  server.sendHeader("Cache-Control", "max-age=86400");
+  server.send_P(200, "text/css", CSS);
 }
 
 static void handleNotFound() {
   if (portal) {
-    // captive portal: send everything to the config page
-    server.sendHeader("Location", "http://192.168.4.1/", true);
-    server.send(302, "text/plain", "");
+    // captive portal: send everything to the settings page
+    redirectTo("http://192.168.4.1/settings");
   } else {
     server.send(404, "text/plain", "Not found");
   }
@@ -365,13 +607,13 @@ static void handleNotFound() {
 // newer cores take the header names directly, older ones an array plus count.
 // Pick whichever compiles.
 template <typename S>
-static auto collectCookieHeader(S& srv, int) -> decltype(srv.collectHeaders("Cookie"), void()) {
-  srv.collectHeaders("Cookie");
+static auto collectHeaders2(S& srv, int) -> decltype(srv.collectHeaders("Cookie", "Accept-Language"), void()) {
+  srv.collectHeaders("Cookie", "Accept-Language");
 }
 template <typename S>
-static void collectCookieHeader(S& srv, long) {
-  static const char* keys[] = {"Cookie"};
-  srv.collectHeaders(keys, 1);
+static void collectHeaders2(S& srv, long) {
+  static const char* keys[] = {"Cookie", "Accept-Language"};
+  srv.collectHeaders(keys, 2);
 }
 
 static void startPortal() {
@@ -400,17 +642,19 @@ static void stopPortal() {
 
 void webconfigBegin(bool portalMode) {
   if (portalMode) startPortal();
-  server.on("/", HTTP_GET, handleRoot);
-  collectCookieHeader(server, 0);
+  collectHeaders2(server, 0);
+  server.on("/", HTTP_GET, handleStatus);
+  server.on("/s.css", HTTP_GET, handleCss);
+  server.on("/settings", HTTP_GET, handleSettings);
+  server.on("/firmware", HTTP_GET, handleFirmware);
+  server.on("/log", HTTP_GET, handleLogPage);
+  server.on("/log/data", HTTP_GET, handleLogData);
   server.on("/login", HTTP_POST, handleLogin);
   server.on("/logout", HTTP_POST, handleLogout);
   server.on("/save", HTTP_POST, handleSave);
-  server.on("/log", HTTP_GET, handleLogPage);
-  server.on("/log/data", HTTP_GET, handleLogData);
-  server.on("/update", HTTP_GET, handleUpdatePage);
-  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.on("/reboot", HTTP_POST, handleReboot);
   server.on("/reset", HTTP_POST, handleReset);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.onNotFound(handleNotFound);
   server.begin();
 }
