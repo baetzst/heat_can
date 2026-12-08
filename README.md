@@ -56,6 +56,7 @@ The version lives in `version.txt` (`MAJOR.MINOR.PATCH`). The build embeds it (p
 Release: bump `version.txt`, add a section `## <version> - <date>` to `CHANGELOG.md`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware, creates the release with the changelog section as release notes and attaches the `.bin` (the build fails if the tag does not match `version.txt` or the changelog section is missing).
 
 ## Credits
+- Original project: [flyingflo/heat_can](https://github.com/flyingflo/heat_can) by Florian Achleitner (flyingflo), the base of this firmware (CAN/MQTT gateway for the Logamatic). This repository is a modified version of it with web configuration, firmware update, CAN log and release automation.
 - Wiring picture: the part graphics of the WeMos D1 mini and the MCP2515 CAN module are taken from [Fritzing](https://fritzing.org/) (Fritzing parts, (c) Fritzing, licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)), cropped and combined with wires and labels. The picture `docs/wiring.svg`/`docs/wiring.png` is therefore shared under the same license, CC BY-SA 3.0.
 - CAN library: [sandeepmistry/arduino-CAN](https://github.com/sandeepmistry/arduino-CAN) (MIT).
 
