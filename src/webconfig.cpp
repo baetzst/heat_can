@@ -64,7 +64,7 @@ static const char CSS[] PROGMEM =
   ".bar span{position:absolute;left:0;right:0;top:0;line-height:calc(1.5em + .75rem);text-align:center;color:#212529}"
   "pre{background:#111;color:#ddd;padding:.5rem;height:55vh;overflow:auto;font-size:.8rem;margin:0 0 1rem}"
   "small{color:#6c757d}"
-  "@media(max-width:576px){.row>label{flex:0 0 100%;margin-bottom:.3rem}}";
+  "@media(max-width:576px){.row>label{flex:0 0 100%;margin-bottom:.3rem}.row .v{flex:0 0 100%}}";
 
 // ---------------------------------------------------------------- helpers
 static String esc(const String& s) {

@@ -3,6 +3,11 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
+## 1.0.2 - 2026-12-08
+
+### Fixed
+- Web interface on narrow screens (smartphone): input fields and values on Status, Settings and login were squeezed to a tiny box at the right edge. They now use the full width below their label.
+
 ## 1.0.1 - 2026-12-07
 
 ### Fixed
