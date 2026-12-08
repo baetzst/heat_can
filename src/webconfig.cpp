@@ -125,7 +125,8 @@ static void head(String& p, const char* tab) {
   p += F("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
   p += F("<title>"); p += esc(cfg.hostname);
-  p += F("</title><link rel=\"stylesheet\" href=\"/s.css\"></head><body><div class=\"wrap\"><nav><h1>");
+  p += F("</title><link rel=\"stylesheet\" href=\"/s.css?v="); p += FW_VERSION;
+  p += F("\"></head><body><div class=\"wrap\"><nav><h1>");
   p += esc(cfg.hostname);
   p += F("</h1>");
   navLink(p, "/", "Status", strcmp(tab, "status") == 0);

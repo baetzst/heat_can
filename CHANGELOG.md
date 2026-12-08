@@ -3,6 +3,11 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
+## 1.0.3 - 2026-12-08
+
+### Fixed
+- The browser cached the stylesheet for 24 hours, so layout fixes (such as the smartphone layout from 1.0.2) did not show up after a firmware update. The stylesheet URL now contains the firmware version.
+
 ## 1.0.2 - 2026-12-08
 
 ### Fixed
