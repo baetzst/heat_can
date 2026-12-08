@@ -1,9 +1,40 @@
 # heat-can
-CAN bus interface firmware for my Logamatic heating.
-This is the firmware of an ESP8266 board with a MCP2515 CAN controller.
-It's purpose is to access the CAN bus of a Logamatic heating controller remotely via MQTT.
-It's just a wireless CAN interface, no magic here ;)
-It contains the [Arduino CAN library](https://github.com/sandeepmistry/arduino-CAN) as a subtree, because it required some patches for my ESP8266 setup.
+
+[![Build](https://github.com/baetzst/heat_can/actions/workflows/build.yml/badge.svg)](https://github.com/baetzst/heat_can/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/baetzst/heat_can)](https://github.com/baetzst/heat_can/releases/latest)
+
+CAN bus interface firmware for a Buderus Logamatic heating controller.
+An ESP8266 (WeMos D1 mini) with an MCP2515 CAN controller gives remote access to the Logamatic ECO-BUS via MQTT.
+It is just a wireless CAN interface, no magic here ;)
+
+- Everything is configured in the web interface (WiFi, MQTT, ...), nothing is hard-coded
+- Firmware update from the browser, including a one-click update to the latest GitHub release
+- Live status page and CAN log, reachable as `http://heat-can.local/`
+- Contains the [Arduino CAN library](https://github.com/sandeepmistry/arduino-CAN) as a subtree, patched for the ESP8266
+
+## Table of contents
+[Wiring](#wiring) · [Web interface](#web-interface) · [Versioning](#versioning) · [Credits](#credits)
+
+## Wiring
+![Wiring WeMos D1 mini - MCP2515 - ECO-BUS](docs/wiring.svg)
+
+| MCP2515 | ESP8266 |
+| :--- | :---- |
+| INT | D1 (GPIO5) |
+| SCK | D5 (GPIO14) |
+| SI | D7 (GPIO13) |
+| SO | D6 (GPIO12) |
+| CS | D8 (GPIO15) |
+| GND | GND |
+| VCC | 3V3 |
+
+| ECO-BUS | Function |
+| :--- | :---- |
+| 1 | GND (cable shield) |
+| 2 | CanL |
+| 3 | CanH |
+
+The MCP2515 module needs the 8 MHz crystal (`setClockFrequency(8E6)` in the code). The CAN bitrate is fixed at 50 kbit/s.
 
 ## Web interface
 Tabs: **Status** (device, network, burner, CAN counters), **Settings**, **Firmware** and **CAN-Log**.
@@ -24,19 +55,9 @@ PlatformIO `espota` keeps working as well (OTA password, default `Donn1EfBu`; ad
 The version lives in `version.txt` (`MAJOR.MINOR.PATCH`). The build embeds it (plus the git commit) in the firmware, shows it on the Status and Firmware tabs, publishes it retained on `<prefix>status/version` and names the binary `heat_can_<version>.bin`.
 Release: bump `version.txt`, add a section `## <version> - <date>` to `CHANGELOG.md`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware, creates the release with the changelog section as release notes and attaches the `.bin` (the build fails if the tag does not match `version.txt` or the changelog section is missing).
 
-## Pinout
-| MCP2515 | ESP8266 |
-| :--- | :---- |
-| INT | D1 (GPIO5) |
-| SCK | D5 (GPIO14) |
-| SI | D7 (GPIO13) |
-| SO | D6 (GPIO12) |
-| CS | D8 (GPIO15) |
-| GND | GND |
-| VCC | 3V3 |
+## Credits
+- Wiring picture: the part graphics of the WeMos D1 mini and the MCP2515 CAN module are taken from [Fritzing](https://fritzing.org/) (Fritzing parts, (c) Fritzing, licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)), cropped and combined with wires and labels. The picture `docs/wiring.svg`/`docs/wiring.png` is therefore shared under the same license, CC BY-SA 3.0.
+- CAN library: [sandeepmistry/arduino-CAN](https://github.com/sandeepmistry/arduino-CAN) (MIT).
 
-| Eco-Bus | Function |
-| :--- | :---- |
-| 1 | GND (cable shield) |
-| 2 | CanL |
-| 3 | CanH |
+## License
+Firmware code: GPL-3.0, see [LICENSE](LICENSE).
