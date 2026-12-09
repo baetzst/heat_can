@@ -5,6 +5,10 @@ Release notes live here; the section of the tagged version becomes the text of t
 
 ## 1.1.0 - unreleased
 
+### Changed
+- Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (password `logamatic-setup`), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository keeps its name `heat_can` for now.
+- Releases additionally contain a copy named `heat_can_<version>.bin`, so the one-click update of devices running 1.0.x still finds the file. It will be dropped later.
+
 ### Added
 - The firmware decodes the Logamatic monitor frames itself and publishes each value as an individual retained MQTT topic `<prefix>data/<Monitor>/<Value>` (port of the ioBroker script).
 - Home Assistant MQTT discovery: all decoded values, the burner state and the burner lockout switch show up automatically as one device. Both features can be switched off on the Settings tab (new card "Home Assistant", discovery prefix configurable).

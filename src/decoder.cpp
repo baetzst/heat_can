@@ -260,7 +260,7 @@ static void jesc(char* dst, size_t cap, const char* s) {
   dst[n] = '\0';
 }
 
-// Publishes <ha>/<comp>/heatcan_<chip>/<obj>/config
+// Publishes <ha>/<comp>/logamatic_<chip>/<obj>/config
 static bool discovery(const char* comp, const char* obj, const char* name, const char* stateTopic,
                       const char* extra) {
   static char json[800];
@@ -271,13 +271,13 @@ static bool discovery(const char* comp, const char* obj, const char* name, const
   jesc(av, sizeof(av), C.availTopic);
   (void)pfx;
   int n = snprintf(json, sizeof(json),
-    "{\"name\":\"%s\",\"uniq_id\":\"heatcan_%06x_%s\",\"stat_t\":\"%s\","
+    "{\"name\":\"%s\",\"uniq_id\":\"logamatic_%06x_%s\",\"stat_t\":\"%s\","
     "\"avty_t\":\"%s\",\"pl_avail\":\"Online, HELLO\",\"pl_not_avail\":\"Offline\","
-    "\"dev\":{\"ids\":[\"heatcan_%06x\"],\"name\":\"%s\",\"mf\":\"Buderus\","
+    "\"dev\":{\"ids\":[\"logamatic_%06x\"],\"name\":\"%s\",\"mf\":\"Buderus\","
     "\"mdl\":\"Logamatic 4000 CAN gateway\",\"sw\":\"%s\",\"cu\":\"http://%s.local/\"}%s}",
     nm, (unsigned)C.chipId, obj, st, av, (unsigned)C.chipId, host, C.version, host, extra ? extra : "");
   if (n <= 0 || n >= (int)sizeof(json)) return true;   // too long: skip, do not retry forever
-  snprintf(t, sizeof(t), "%s/%s/heatcan_%06x/%s/config", C.haPrefix, comp, (unsigned)C.chipId, obj);
+  snprintf(t, sizeof(t), "%s/%s/logamatic_%06x/%s/config", C.haPrefix, comp, (unsigned)C.chipId, obj);
   return pub(t, json, true);
 }
 

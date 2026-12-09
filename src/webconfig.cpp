@@ -572,7 +572,7 @@ function install(){
 if(/^[0-9]/.test(CUR)){
   fetch('https://api.github.com/repos/'+REPO+'/releases/latest').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
     var v=(j.tag_name||'').replace(/^v/,'');
-    for(var i=0;j.assets&&i<j.assets.length;i++){if(/^heat_can_.*\.bin$/.test(j.assets[i].name)){asset=j.assets[i];break}}
+    for(var i=0;j.assets&&i<j.assets.length;i++){if(/^(logamatic_mqtt|heat_can)_.*\.bin$/.test(j.assets[i].name)){asset=j.assets[i];break}}
     if(asset&&newer(CUR,v)){
       lat.value=v+' ('+T.isnew+')';
       upd.innerHTML='<div class="alert wa">'+T.avail+' <b>'+v+'</b> &ndash; <a href="'+j.html_url+'" target="_blank">'+T.notes+'</a></div>'
@@ -751,7 +751,7 @@ static void collectHeaders2(S& srv, long) {
 }
 
 static void startPortal() {
-  String apName = "heat-can-" + String(ESP.getChipId(), HEX);
+  String apName = "logamatic-mqtt-" + String(ESP.getChipId(), HEX);
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apName.c_str(), SETUP_AP_PASSWORD);
   if (configHasWifi()) {

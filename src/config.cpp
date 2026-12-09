@@ -30,7 +30,7 @@ void configNormalizePrefix(char* prefix, size_t cap) {
 
 void configDefaults() {
   memset(&cfg, 0, sizeof(cfg));
-  configCopyStr(cfg.hostname, sizeof(cfg.hostname), "heat-can");
+  configCopyStr(cfg.hostname, sizeof(cfg.hostname), "logamatic");
   cfg.mqttPort = 1883;
   configCopyStr(cfg.topicPrefix, sizeof(cfg.topicPrefix), "/heizung/burner/");
   // Same defaults as the former hardcoded values, so a fresh device is still

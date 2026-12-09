@@ -273,7 +273,7 @@ void setup() {
   pinMode(pin_burning, INPUT_PULLUP);
 
   Serial.begin(115200);
-  Serial.println("\nheat-can " FW_VERSION " " FW_GIT);
+  Serial.println("\nlogamatic-mqtt " FW_VERSION " " FW_GIT);
   if (!configLoad()) {
     Serial.println("No stored configuration, using defaults");
   }
