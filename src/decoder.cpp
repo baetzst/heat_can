@@ -260,31 +260,7 @@ static void jesc(char* dst, size_t cap, const char* s) {
   dst[n] = '\0';
 }
 
-// Short object id for the discovery topic (some brokers/clients, e.g. the ioBroker mqtt adapter,
-// reject long topic names): abbreviated monitor name + field name, at most 34 characters.
-static void shortObj(const char* mon, const char* field, char* out, size_t cap) {
-  static const char* const ABBR[][2] = {{"Heizkreis_", "HK"}, {"Konfiguration", "Konf"}, {"Warmwasser", "WW"}};
-  size_t n = 0;
-  for (auto& a : ABBR) {
-    size_t l = strlen(a[0]);
-    if (!strncmp(mon, a[0], l)) {
-      for (const char* q = a[1]; *q && n + 1 < cap; q++) out[n++] = *q;
-      mon += l; break;
-    }
-  }
-  for (; *mon && n + 1 < cap; mon++) out[n++] = *mon;
-  if (n + 1 < cap) out[n++] = '_';
-  for (const char* f = field; *f && n + 1 < cap; ) {
-    if (!strncmp(f, "temperatur", 10) || !strncmp(f, "Temperatur", 10)) {
-      for (const char* q = "temp"; *q && n + 1 < cap; q++) out[n++] = *q;
-      f += 10;
-    } else out[n++] = *f++;
-  }
-  if (n > 34) n = 34;
-  out[n] = '\0';
-}
-
-// Publishes <ha>/<comp>/lm<chip>/<obj>/config  (uid = long unique id suffix)
+// Publishes <ha>/<comp>/logamatic_<chip>/<obj>/config  (uid = unique id suffix)
 static bool discovery(const char* comp, const char* obj, const char* uid, const char* name,
                       const char* stateTopic, const char* extra) {
   // static: this runs inside loop() with its small stack
@@ -300,7 +276,7 @@ static bool discovery(const char* comp, const char* obj, const char* uid, const 
     "\"mdl\":\"Logamatic 4000 CAN gateway\",\"sw\":\"%s\",\"cu\":\"http://%s.local/\"}%s}",
     nm, (unsigned)C.chipId, uid, st, av, (unsigned)C.chipId, host, C.version, host, extra ? extra : "");
   if (n <= 0 || n >= (int)sizeof(json)) return true;   // too long: skip, do not retry forever
-  snprintf(t, sizeof(t), "%s/%s/lm%06x/%s/config", C.haPrefix, comp, (unsigned)C.chipId, obj);
+  snprintf(t, sizeof(t), "%s/%s/logamatic_%06x/%s/config", C.haPrefix, comp, (unsigned)C.chipId, obj);
   return pub(t, json, true);
 }
 
@@ -355,7 +331,7 @@ static Mon* getMon(uint8_t k) {
 }
 
 static void publishField(Mon* m, uint8_t fi, const FieldDef& f) {
-  static char val[256], out[256], topic[200], node[80], sobj[40], x[160], disp[72];   // static: small loop() stack
+  static char val[256], out[256], topic[200], node[80], x[160], disp[72];   // static: small loop() stack
   uint32_t raw;
   if (!decodeField(f, m->mem, val, sizeof(val), raw)) return;
   if (m->sent[fi] && m->last[fi] == raw) return;
@@ -368,8 +344,7 @@ static void publishField(Mon* m, uint8_t fi, const FieldDef& f) {
     for (const char* s = f.name; *s && n < sizeof(disp) - 1; s++) disp[n++] = (*s == '_') ? ' ' : *s;
     disp[n] = '\0';
     sensorExtra(f, x, sizeof(x));
-    shortObj(m->name, f.name, sobj, sizeof(sobj));
-    if (!discovery("sensor", sobj, node, disp, topic, x)) return;
+    if (!discovery("sensor", node, node, disp, topic, x)) return;
   }
   strlcpy(out, val, sizeof(out));
   if (strlen(out) > 250) out[250] = '\0';   // Home Assistant limits states to 255 characters

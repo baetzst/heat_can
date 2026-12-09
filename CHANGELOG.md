@@ -3,14 +3,11 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0-beta3 - unreleased
+## 1.1.0-beta4 - unreleased
 
 ### Changed
 - Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (open network without WiFi password), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository was renamed to `baetzst/logamatic-mqtt` as well.
 - Releases additionally contain a copy named `heat_can_<version>.bin`, so the one-click update of devices running 1.0.x still finds the file. It will be dropped later.
-
-### Changed (Home Assistant discovery)
-- Shorter discovery topics (`<ha>/<component>/lm<chip>/<short id>/config`, max. 69 characters) because the ioBroker mqtt adapter rejected longer topic names. Entity names, `unique_id`s and the device are unchanged. Delete the old retained configs (`homeassistant/sensor/logamatic_<chip>/#`) from the broker to avoid duplicates.
 
 ### Changed (setup mode)
 - The setup access point has no WiFi password any more (open network). It only exists while the device has no usable WiFi configuration; the web password (default `admin`) still protects Settings and Firmware.
