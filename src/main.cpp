@@ -282,7 +282,7 @@ static void rstCounterWrite(uint32_t count) {
 
 static bool factoryResetRequested() {
   rst_info* ri = ESP.getResetInfoPtr();
-  if (!ri || ri->reason != REASON_EXT_SYSTEM_RST) {
+  if (!ri || ri->reason != 6 /* REASON_EXT_SYS_RST */) {
     rstCounterWrite(0);
     return false;
   }
