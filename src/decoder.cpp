@@ -70,7 +70,7 @@ static const FieldDef F_SOLAR[] PROGMEM = {
   FD(0, T_SBW1, 1, 0, "Betriebswerte_1"),
   FD(1, T_SBW2, 1, 0, "Betriebswerte_2"),
   FD(2, T_SBW3, 1, 0, "Betriebswerte_3"),
-  FD(3, T_COLL, 2, 0, "Collectortemperatur"),
+  FD(3, T_COLL, 2, 0, "Kollektortemperatur"),
   FD(5, T_U8, 1, FL_PCT, "Modulation_Pumpe"),
   FD(6, T_SOLT, 1, 0, "T1_Temp_unten"),
   FD(7, T_SOLST, 1, 0, "T1_Betriebsstatus"),

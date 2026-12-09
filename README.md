@@ -59,7 +59,7 @@ Decoded: heating circuits, hot water, boiler, configuration (outdoor temperature
 With **Home Assistant discovery** enabled (default, prefix `homeassistant`) each value is announced as a sensor of the device "heat-can", with unit and device class. Burner (`status/burnerOn`) and burner lockout (`cmd/lockout`, a switch) are announced too. Availability follows `status/connection`. Entities appear when their first value arrives; Home Assistant needs the MQTT integration.
 Both options can be switched off on the Settings tab. The raw topics keep working either way, so the ioBroker script still works in parallel.
 
-The decoder is a port of [Buderus-Logamatic-for-iobroker](https://github.com/baetzst/Buderus-Logamatic-for-iobroker) (MIT) and therefore of [flyingflo/logamatic](https://github.com/flyingflo/logamatic). Differences: wall-mounted boilers are called `Kessel_1`..`Kessel_8` (the floor-standing one `Kessel`), umlauts in names are written as ae/oe/ss (`Aussentemperatur`), the collector temperature is signed, and the heat-quantity total is unsigned.
+The decoder is a port of [Buderus-Logamatic-for-iobroker](https://github.com/baetzst/Buderus-Logamatic-for-iobroker) (MIT) and therefore of [flyingflo/logamatic](https://github.com/flyingflo/logamatic). Differences: wall-mounted boilers are called `Kessel_1`..`Kessel_8` (the floor-standing one `Kessel`), umlauts in names are written as ae/oe/ss (`Aussentemperatur`), the collector temperature (`Kollektortemperatur`, spelled with K) is signed, and the heat-quantity total is unsigned.
 `tools/decoder_test` compiles the decoder on a PC and compares it with the ioBroker script (`node ref.js`, `compare.py`).
 
 ## Versioning
