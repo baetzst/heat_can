@@ -9,7 +9,7 @@
 
 enum Type : uint8_t {
   T_U8, T_HEX, T_TEMP, T_RAUM, T_AUSSEN, T_SOLT, T_COLL, T_HOURS, T_UINT,
-  T_SLOT, T_HKMODE, T_HKS1, T_HKS2, T_WWS1, T_WWS2, T_SOLST, T_SBW1, T_SBW2, T_SBW3
+  T_SLOT, T_HKMODE, T_KESSEL, T_BRENNER, T_HKS1, T_HKS2, T_WWS1, T_WWS2, T_SOLST, T_SBW1, T_SBW2, T_SBW3
 };
 enum : uint8_t { FL_DIAG = 1, FL_PCT = 2, FL_TOTAL = 4 };
 
@@ -45,9 +45,9 @@ static const FieldDef F_HK[] PROGMEM = {
 static const FieldDef F_KESSEL[] PROGMEM = {
   FD(0, T_TEMP, 1, 0, "Kesselvorlauf-Solltemperatur"),
   FD(1, T_TEMP, 1, 0, "Kesselvorlauf-Isttemperatur"),
-  FD(7, T_HEX, 1, 0, "Kesselstatus"),
+  FD(7, T_KESSEL, 1, 0, "Kesselstatus"),
   FD(8, T_U8, 1, 0, "Brenner_Ansteuerung"),
-  FD(34, T_HEX, 1, 0, "Brennerstatus"),
+  FD(34, T_BRENNER, 1, 0, "Brennerstatus"),
 };
 static const FieldDef F_KESSELH[] PROGMEM = {
   FD(6, T_TEMP, 1, 0, "Kesselvorlauf-Solltemperatur"),
@@ -155,6 +155,15 @@ static const char S_SB3[] PROGMEM =
   "Umschaltventil Speicher 2 zu\0Umschaltventil Speicher 2 auf/Speicherladepumpe2\0"
   "Umschaltventil Bypass zu\0Umschaltventil Bypass auf\0Sekund\xC3\xA4rpumpe Speicher 2 Betrieb";
 
+static const char S_KES[] PROGMEM =
+  "Abgastest\0Betriebsstunden 1. Stufe\0Kesselschutz\0Unter Betrieb\0Leistung frei\0"
+  "Leistung hoch\0Betriebsstunden 2. Stufe\0Frei";
+static const char S_BRE[] PROGMEM =
+  "Abgastest\0Brenner runter / aus\0Brenner Auto\0Brenner 1. Stufe\0Brenner 2. Stufe\0"
+  "Handschalter Modul in Stellung \xE2\x80\x9E""0\xE2\x80\x9C\0"
+  "Handschalter Modul in Stellung \xE2\x80\x9E""HAND\xE2\x80\x9C\0"
+  "Handschalter Modul in Stellung \xE2\x80\x9E""AUT\xE2\x80\x9C";
+
 struct SlotName { uint8_t code; char name[7]; };
 static const SlotName SLOTS[] PROGMEM = {
   {1, "frei"}, {2, "ZM432"}, {3, "FM442"}, {4, "FM441"}, {5, "FM447"}, {6, "ZM432"},
@@ -204,6 +213,8 @@ static bool decodeField(const FieldDef& f, const uint8_t* mem, char* out, size_t
       return false;
     case T_HKMODE:
       strlcpy(out, b == 0 ? "AUS" : b == 1 ? "EIN" : b == 2 ? "AUT" : "ERR", cap); return true;
+    case T_KESSEL: flags(out, cap, S_KES, 8, b); return true;
+    case T_BRENNER: flags(out, cap, S_BRE, 8, b); return true;
     case T_HKS1: flags(out, cap, S_HK1, 8, b); return true;
     case T_HKS2: flags(out, cap, S_HK2, 8, b); return true;
     case T_WWS1: flags(out, cap, S_WW1, 8, b); return true;
