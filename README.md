@@ -3,7 +3,7 @@
 [![Build](https://github.com/baetzst/heat_can/actions/workflows/build.yml/badge.svg)](https://github.com/baetzst/heat_can/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/baetzst/heat_can)](https://github.com/baetzst/heat_can/releases/latest)
 
-CAN bus interface firmware for a Buderus Logamatic 4000 heating controller.
+ECO-BUS interface firmware for a Buderus Logamatic 4000 heating controller.
 An ESP8266 (WeMos D1 mini) with an MCP2515 CAN controller gives remote access to the Logamatic ECO-BUS via MQTT:
 it sends every CAN frame as raw MQTT message, can send frames, and can decode the monitor values itself and announce them to Home Assistant.
 
