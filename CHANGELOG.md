@@ -3,13 +3,14 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0 - unreleased
+## 1.1.1 - unreleased
 
 ### Changed
 - Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (password `logamatic-setup`), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository keeps its name `heat_can` for now.
 - Releases additionally contain a copy named `heat_can_<version>.bin`, so the one-click update of devices running 1.0.x still finds the file. It will be dropped later.
 
 ### Added
+- Factory reset when the web password is forgotten: press the RST button 5 times in a row (each press within 8 s of the previous restart). Deletes all settings; the login page shows the hint.
 - New tab "Values" (Werte) showing all decoded values live, independent of the MQTT settings.
 - Settings: switch to turn off the raw frames on MQTT (`can/raw/recv`).
 - The Reboot button is also available on the login page of Settings and Firmware (no password needed).

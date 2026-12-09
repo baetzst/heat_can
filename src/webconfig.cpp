@@ -237,7 +237,10 @@ static void loginPage(const char* tab, const char* next) {
   rowClose(p);
   p += F("<button class=\"btn w\" type=\"submit\">");
   p += L("Anmelden", "Login");
-  p += F("</button></form>");
+  p += F("</button></form><p><small>");
+  p += L("Passwort vergessen? Den RST-Taster am Ger&auml;t 5&times; schnell hintereinander dr&uuml;cken (jeweils innerhalb von 8 Sekunden nach dem letzten Neustart). Danach werden alle Einstellungen gel&ouml;scht und das Passwort ist wieder <b>admin</b>.",
+         "Forgot the password? Press the RST button on the device 5 times in a row (each time within 8 seconds of the last restart). All settings are then deleted and the password is <b>admin</b> again.");
+  p += F("</small></p>");
   cardClose(p);
   cardOpen(p, L("Neustart", "Reboot"));
   p += F("<form method=\"POST\" action=\"/reboot\"><button class=\"btn g\">");

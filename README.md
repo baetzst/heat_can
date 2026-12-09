@@ -53,6 +53,8 @@ The UI is German or English depending on the browser language. Status, Values an
 - MQTT data: raw frames on/off (default on), decoded values on/off (default off), Home Assistant discovery on/off (default off) and its prefix (default `homeassistant`)
 - Security: web password (default `admin`, shown on the login page until changed), OTA password
 
+**Forgot the password / factory reset:** press the RST button of the board 5 times in a row, each press within 8 seconds of the previous restart (counted in RTC memory, so it only works with the button, not with a power cycle or a software reboot). All settings are deleted, the device restarts in setup mode and the web password is `admin` again. The login page shows this hint.
+
 **First start / WiFi unreachable:** the device opens an access point `logamatic-mqtt-<chipid>` (WPA2, password `logamatic-setup`).
 Connect to it and open `http://192.168.4.1/` (a captive portal redirect is active). The login page shows the default password `admin` as long as it has not been changed.
 If a WiFi is already configured but not reachable at boot (e.g. router rebooting), the AP stays up for 5 minutes without a client, then the device reboots and retries.

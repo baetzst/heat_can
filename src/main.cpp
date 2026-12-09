@@ -266,6 +266,38 @@ void setup_ota() {
   Serial.println("OTA MDNS Hostname " + ArduinoOTA.getHostname());
 }
 
+// Factory reset without the web password: press the RST button of the board
+// FACTORY_RESET_PRESSES times in a row, each time within FACTORY_RESET_WINDOW_MS
+// after the previous boot. The press counter lives in RTC memory (survives RST,
+// not a power cycle). Software restarts (OTA, web reboot) do not count.
+static const uint8_t FACTORY_RESET_PRESSES = 5;
+static const unsigned long FACTORY_RESET_WINDOW_MS = 8000;
+static const uint32_t RST_MAGIC = 0x4C4D5251;   // "LMRQ"
+static bool rstCounterArmed = false;
+
+static void rstCounterWrite(uint32_t count) {
+  uint32_t d[2] = { RST_MAGIC, count };
+  ESP.rtcUserMemoryWrite(0, d, sizeof(d));
+}
+
+static bool factoryResetRequested() {
+  rst_info* ri = ESP.getResetInfoPtr();
+  if (!ri || ri->reason != REASON_EXT_SYSTEM_RST) {
+    rstCounterWrite(0);
+    return false;
+  }
+  uint32_t d[2] = { 0, 0 };
+  ESP.rtcUserMemoryRead(0, d, sizeof(d));
+  uint32_t count = (d[0] == RST_MAGIC) ? d[1] + 1 : 1;
+  if (count >= FACTORY_RESET_PRESSES) {
+    rstCounterWrite(0);
+    return true;
+  }
+  rstCounterWrite(count);
+  rstCounterArmed = true;
+  return false;
+}
+
 void setup() {
   pinMode(pin_lockout, OUTPUT);
   digitalWrite(pin_lockout, HIGH); 
@@ -274,6 +306,10 @@ void setup() {
 
   Serial.begin(115200);
   Serial.println("\nlogamatic-mqtt " FW_VERSION " " FW_GIT);
+  if (factoryResetRequested()) {
+    Serial.println("Factory reset (RST pressed repeatedly)");
+    configReset();
+  }
   if (!configLoad()) {
     Serial.println("No stored configuration, using defaults");
   }
@@ -325,6 +361,10 @@ static void pingStats() {
 
 void loop() {
   loopentry = millis();
+  if (rstCounterArmed && millis() > FACTORY_RESET_WINDOW_MS) {
+    rstCounterArmed = false;
+    rstCounterWrite(0);   // ran long enough: not a reset sequence
+  }
   if (wifiLost) {
     // Never reuse a TCP session across a WiFi drop
     wifiLost = false;
