@@ -37,8 +37,9 @@ void configDefaults() {
   // reachable for the first OTA upload. Change both in the web interface.
   configCopyStr(cfg.otaPass, sizeof(cfg.otaPass), "Donn1EfBu");
   configCopyStr(cfg.webPass, sizeof(cfg.webPass), "admin");
-  cfg.decode = true;
-  cfg.haDisc = true;
+  cfg.raw = true;
+  cfg.decode = false;
+  cfg.haDisc = false;
   configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), "homeassistant");
 }
 
@@ -60,6 +61,7 @@ static void applyKey(const String& key, const String& val) {
   else if (key == "topic_prefix") configCopyStr(cfg.topicPrefix, sizeof(cfg.topicPrefix), val);
   else if (key == "ota_pass") configCopyStr(cfg.otaPass, sizeof(cfg.otaPass), val);
   else if (key == "web_pass") configCopyStr(cfg.webPass, sizeof(cfg.webPass), val);
+  else if (key == "raw") cfg.raw = (val == "1");
   else if (key == "decode") cfg.decode = (val == "1");
   else if (key == "ha_disc") cfg.haDisc = (val == "1");
   else if (key == "ha_prefix") configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), val);
@@ -107,6 +109,7 @@ bool configSave() {
   s += "topic_prefix="; s += cfg.topicPrefix; s += '\n';
   s += "ota_pass="; s += cfg.otaPass; s += '\n';
   s += "web_pass="; s += cfg.webPass; s += '\n';
+  s += "raw="; s += cfg.raw ? '1' : '0'; s += '\n';
   s += "decode="; s += cfg.decode ? '1' : '0'; s += '\n';
   s += "ha_disc="; s += cfg.haDisc ? '1' : '0'; s += '\n';
   s += "ha_prefix="; s += cfg.haPrefix; s += '\n';

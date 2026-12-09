@@ -7,6 +7,7 @@
 #include "config.h"
 #include "webconfig.h"
 #include "canlog.h"
+#include "decoder.h"
 #include "logamaticCan.h"
 #include "version.h"
 
@@ -64,6 +65,8 @@ static const char CSS[] PROGMEM =
   ".bar span{position:absolute;left:0;right:0;top:0;line-height:calc(1.5em + .75rem);text-align:center;color:#212529}"
   "pre{background:#111;color:#ddd;padding:.5rem;height:55vh;overflow:auto;font-size:.8rem;margin:0 0 1rem}"
   "small{color:#6c757d}"
+  ".t{width:100%;border-collapse:collapse;margin-bottom:1rem}.t td{padding:.3rem 0;border-bottom:1px solid #eee;vertical-align:top}"
+  ".t td+td{text-align:right;padding-left:12px;word-break:break-word}"
   "@media(max-width:576px){.row>label{flex:0 0 100%;margin-bottom:.3rem}.row .v{flex:0 0 100%}}";
 
 // ---------------------------------------------------------------- helpers
@@ -132,6 +135,7 @@ static void head(String& p, const char* tab) {
   navLink(p, "/", "Status", strcmp(tab, "status") == 0);
   navLink(p, "/settings", L("Einstellungen", "Settings"), strcmp(tab, "settings") == 0);
   navLink(p, "/firmware", "Firmware", strcmp(tab, "firmware") == 0);
+  navLink(p, "/values", L("Werte", "Values"), strcmp(tab, "values") == 0);
   navLink(p, "/log", "CAN-Log", strcmp(tab, "log") == 0);
   if (isAuthed()) {
     p += F("<form method=\"POST\" action=\"/logout\" class=\"r\"><button class=\"btn o\">");
@@ -233,6 +237,11 @@ static void loginPage(const char* tab, const char* next) {
   rowClose(p);
   p += F("<button class=\"btn w\" type=\"submit\">");
   p += L("Anmelden", "Login");
+  p += F("</button></form>");
+  cardClose(p);
+  cardOpen(p, L("Neustart", "Reboot"));
+  p += F("<form method=\"POST\" action=\"/reboot\"><button class=\"btn g\">");
+  p += L("Ger&auml;t neu starten", "Reboot device");
   p += F("</button></form>");
   cardClose(p);
   sendPage(p);
@@ -414,9 +423,10 @@ static void settingsPage(const Config& c, const String& alertHtml, const char* a
   rowIn(p, L("Topic-Pr\xC3\xA4""fix", "Topic prefix"), "prefix", c.topicPrefix, "text", 62);
   cardClose(p);
 
-  cardOpen(p, "Home Assistant");
-  rowCheck(p, "decode", L("Werte dekodieren und einzeln per MQTT senden (&lt;prefix&gt;data/...)", "Decode values and publish them individually (&lt;prefix&gt;data/...)"), c.decode);
-  rowCheck(p, "hadisc", L("Home Assistant Discovery", "Home Assistant discovery"), c.haDisc);
+  cardOpen(p, L("MQTT-Daten", "MQTT data"));
+  rowCheck(p, "raw", L("Rohframes senden (&lt;prefix&gt;can/raw/recv)", "Publish raw frames (&lt;prefix&gt;can/raw/recv)"), c.raw);
+  rowCheck(p, "decode", L("Dekodierte Werte einzeln senden (&lt;prefix&gt;data/...)", "Publish decoded values individually (&lt;prefix&gt;data/...)"), c.decode);
+  rowCheck(p, "hadisc", L("Home Assistant Discovery (braucht dekodierte Werte)", "Home Assistant discovery (needs decoded values)"), c.haDisc);
   rowIn(p, L("Discovery-Pr\xC3\xA4""fix", "Discovery prefix"), "haprefix", c.haPrefix, "text", 32);
   cardClose(p);
 
@@ -486,6 +496,7 @@ static void handleSave() {
   configCopyStr(n.topicPrefix, sizeof(n.topicPrefix), server.arg("prefix"));
   configNormalizePrefix(n.topicPrefix, sizeof(n.topicPrefix));
 
+  n.raw = server.arg("raw") == "1";
   n.decode = server.arg("decode") == "1";
   n.haDisc = server.arg("hadisc") == "1";
   configCopyStr(n.haPrefix, sizeof(n.haPrefix), server.arg("haprefix"));
@@ -520,7 +531,7 @@ static void handleSave() {
 
 static void handleReboot() {
   initLang();
-  if (!authOk()) return;
+  // no login needed on purpose: a plain restart is harmless and helps when the device hangs
   messagePage("settings", "ok", L("Neustart &hellip;", "Rebooting &hellip;"), true);
   restartAt = millis() + 1500;
 }
@@ -661,6 +672,69 @@ static void handleUpdateUpload() {
 }
 
 // ---------------------------------------------------------------- CAN log
+// ---------------------------------------------------------------- decoded values
+struct ValuesCtx {
+  String buf;
+  char mon[24];
+  bool any;
+};
+
+static void valuesFlush(ValuesCtx& c, bool force) {
+  if (c.buf.length() > (force ? 0 : 900)) {
+    server.sendContent(c.buf);
+    c.buf = "";
+  }
+}
+
+static void valuesCb(void* ctx, const char* monitor, const char* name, const char* value) {
+  ValuesCtx& c = *(ValuesCtx*)ctx;
+  if (strcmp(c.mon, monitor) != 0) {
+    if (c.any) c.buf += F("</table></div></div>");
+    strlcpy(c.mon, monitor, sizeof(c.mon));
+    String title = monitor;
+    title.replace('_', ' ');
+    c.buf += F("<div class=\"card\"><h6>"); c.buf += esc(title); c.buf += F("</h6><div class=\"b\"><table class=\"t\">");
+  }
+  c.any = true;
+  String n = name;
+  n.replace('_', ' ');
+  c.buf += F("<tr><td>"); c.buf += esc(n); c.buf += F("</td><td>"); c.buf += esc(String(value)); c.buf += F("</td></tr>");
+  valuesFlush(c, false);
+}
+
+static void handleValuesData() {
+  initLang();
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "text/html", "");
+  ValuesCtx c;
+  c.mon[0] = '\0';
+  c.any = false;
+  c.buf.reserve(1100);
+  decoderEach(valuesCb, &c);
+  if (c.any) c.buf += F("</table></div></div>");
+  else c.buf += de ? F("<div class=\"card\"><div class=\"b\"><p>Noch keine Daten empfangen. Das Steuerger&auml;t sendet sie zyklisch, das kann einen Moment dauern.</p></div></div>")
+                   : F("<div class=\"card\"><div class=\"b\"><p>No data received yet. The controller sends it cyclically, this can take a moment.</p></div></div>");
+  valuesFlush(c, true);
+  server.sendContent("");
+}
+
+static void handleValuesPage() {
+  initLang();
+  String p;
+  p.reserve(1200);
+  head(p, "values");
+  p += F("<div id=\"vals\"></div><p><small>");
+  p += L("Aus den CAN-Frames dekodierte Werte, aktualisiert sich automatisch. Unabh&auml;ngig von den MQTT-Einstellungen.",
+         "Values decoded from the CAN frames, updated automatically. Independent of the MQTT settings.");
+  p += F("</small></p><script>"
+         "var v=document.getElementById('vals');"
+         "function poll(){fetch('/values/data',{cache:'no-store'}).then(function(r){return r.text()}).then(function(h){v.innerHTML=h})"
+         ".catch(function(){}).then(function(){setTimeout(poll,3000)})}poll();"
+         "</script>");
+  sendPage(p);
+}
+
 static void handleLogPage() {
   initLang();
   String p;
@@ -783,6 +857,8 @@ void webconfigBegin(bool portalMode) {
   server.on("/settings", HTTP_GET, handleSettings);
   server.on("/firmware", HTTP_GET, handleFirmware);
   server.on("/log", HTTP_GET, handleLogPage);
+  server.on("/values", HTTP_GET, handleValuesPage);
+  server.on("/values/data", HTTP_GET, handleValuesData);
   server.on("/log/data", HTTP_GET, handleLogData);
   server.on("/login", HTTP_POST, handleLogin);
   server.on("/logout", HTTP_POST, handleLogout);

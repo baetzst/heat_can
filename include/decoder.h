@@ -12,7 +12,7 @@
 // is based on https://github.com/flyingflo/logamatic by Florian Achleitner.
 
 struct DecoderConfig {
-  bool decode;               // publish decoded values
+  bool decode;               // publish decoded values (decoding itself always runs)
   bool ha;                   // publish Home Assistant discovery
   const char* prefix;        // topic prefix incl. trailing '/'
   const char* haPrefix;      // discovery prefix, usually "homeassistant"
@@ -27,6 +27,9 @@ struct DecoderConfig {
 };
 
 void decoderInit(const DecoderConfig& c);
+// Calls cb for every value decoded so far (used by the web interface).
+typedef void (*DecoderValueCb)(void* ctx, const char* monitor, const char* name, const char* value);
+void decoderEach(DecoderValueCb cb, void* ctx);
 // Feed every received CAN frame (RTR frames and frames != 8 bytes are ignored).
 void decoderFeed(uint32_t id, bool rtr, const uint8_t* data, uint8_t len);
 // After (re)connecting to the broker or when Home Assistant restarts:

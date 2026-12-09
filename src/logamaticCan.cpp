@@ -2,6 +2,7 @@
 #include "logamaticCan.h"
 #include "common.h"
 #include "canlog.h"
+#include "config.h"
 #include "decoder.h"
 
 static const long bitrates[] = {
@@ -95,7 +96,7 @@ void logamaticCan::handleRecv() {
         if (bi >= (int)sizeof(buf)) {
             bi = sizeof(buf) - 1;  // snprintf returns the untruncated length
         }
-        if (!mqttPublishRaw(recv_topic, (uint8_t*)buf, bi, false)) {
+        if (cfg.raw && !mqttPublishRaw(recv_topic, (uint8_t*)buf, bi, false)) {
             break;  // connection dropped, stop publishing until reconnect
         }
     }

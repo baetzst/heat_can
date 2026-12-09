@@ -372,12 +372,28 @@ void decoderRepublish() {
   if (C.decode) deviceEntities();
 }
 
+void decoderEach(DecoderValueCb cb, void* ctx) {
+  for (size_t k = 0; k < NMON; k++) {
+    Mon* m = mons[k];
+    if (!m) continue;
+    for (uint8_t fi = 0; fi < m->nf; fi++) {
+      FieldDef f;
+      memcpy_P(&f, &m->fields[fi], sizeof(f));
+      bool all = true;
+      for (uint8_t p = f.idx; p < f.idx + f.nb; p++) if (!(m->known[p >> 3] & (1u << (p & 7)))) all = false;
+      char val[256];
+      uint32_t raw;
+      if (all && decodeField(f, m->mem, val, sizeof(val), raw)) cb(ctx, m->name, f.name, val);
+    }
+  }
+}
+
 void decoderMqtt(const char* topic, const uint8_t* payload, unsigned int len) {
   if (strcmp(topic, haStatus) == 0 && len >= 6 && memcmp(payload, "online", 6) == 0) decoderRepublish();
 }
 
 void decoderFeed(uint32_t id, bool rtr, const uint8_t* d, uint8_t len) {
-  if (!C.decode || rtr || len != 8) return;
+  if (rtr || len != 8) return;
   uint8_t oid = d[0];
   bool conf = !(id & 0x400);
   size_t k;
@@ -399,6 +415,6 @@ void decoderFeed(uint32_t id, bool rtr, const uint8_t* d, uint8_t len) {
     if (last < i || f.idx > i + 5) continue;            // not touched by this block
     bool all = true;
     for (uint8_t p = f.idx; p <= last; p++) if (!(m->known[p >> 3] & (1u << (p & 7)))) all = false;
-    if (all) publishField(m, fi, f);
+    if (all && C.decode) publishField(m, fi, f);
   }
 }

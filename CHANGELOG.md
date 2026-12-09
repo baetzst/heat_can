@@ -10,8 +10,11 @@ Release notes live here; the section of the tagged version becomes the text of t
 - Releases additionally contain a copy named `heat_can_<version>.bin`, so the one-click update of devices running 1.0.x still finds the file. It will be dropped later.
 
 ### Added
+- New tab "Values" (Werte) showing all decoded values live, independent of the MQTT settings.
+- Settings: switch to turn off the raw frames on MQTT (`can/raw/recv`).
+- The Reboot button is also available on the login page of Settings and Firmware (no password needed).
 - The firmware decodes the Logamatic monitor frames itself and publishes each value as an individual retained MQTT topic `<prefix>data/<Monitor>/<Value>` (port of the ioBroker script).
-- Home Assistant MQTT discovery: all decoded values, the burner state and the burner lockout switch show up automatically as one device. Both features can be switched off on the Settings tab (new card "Home Assistant", discovery prefix configurable).
+- Home Assistant MQTT discovery: all decoded values, the burner state and the burner lockout switch show up automatically as one device. Both features can be switched off on the Settings tab (new card "MQTT data", discovery prefix configurable). Both are **off by default**, only the raw frames are sent, as before.
 
 ## 1.0.3 - 2026-12-08
 
