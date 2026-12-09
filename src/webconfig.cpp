@@ -568,7 +568,7 @@ function send(blob,name){
 }
 go.onclick=function(){if(!f.files.length||busy)return;send(f.files[0],f.files[0].name)};
 function vnum(v){return v.replace(/^v/,'').split('.').map(Number)}
-function newer(cur,v){var a=vnum(cur),b=vnum(v);for(var i=0;i<3;i++){var x=a[i]||0,y=b[i]||0;if(x!=y)return y>x}return false}
+function newer(cur,v){var a=vnum(cur),b=vnum(v);for(var i=0;i<3;i++){var x=a[i]||0,y=b[i]||0;if(x!=y)return y>x}return /-/.test(cur)&&!/-/.test(v)}
 // GitHub release assets cannot be fetched by browsers (no CORS on the download host), so the
 // release workflow also publishes the .bin to the "firmware" branch, served with CORS enabled.
 function install(){

@@ -95,6 +95,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: logamatic-mqtt ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: release_notes.md
           files: |
             .pio/build/nodemcuv2/logamatic_mqtt_*.bin

@@ -93,6 +93,7 @@ The decoder is a port of [Buderus-Logamatic-for-iobroker](https://github.com/bae
 
 ## Versioning
 The version lives in `version.txt` (`MAJOR.MINOR.PATCH`) and is raised with every change, so each build can be told apart. The build embeds it (plus the git commit) in the firmware, shows it on the Status and Firmware tabs, publishes it retained on `<prefix>status/version` and names the binary `logamatic_mqtt_<version>.bin`.
+Test builds are numbered `<version>-beta<N>` (e.g. `1.1.0-beta2`); a tag with a `-` creates a GitHub *pre-release*, which the one-click update never offers, and a beta counts as older than the final release of the same number.
 Release: add a section `## <version> - <date>` to `CHANGELOG.md`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware (against the current and an older ESP8266 core), creates the release with the changelog section as release notes and attaches the `.bin` (the build fails if the tag does not match `version.txt` or the changelog section is missing). The binary is also published on the branch `firmware`, which the in-browser update downloads from (release assets cannot be fetched by browsers). Releases additionally contain a copy named `heat_can_<version>.bin` so that devices running 1.0.x can still update with one click.
 
 ## Credits
