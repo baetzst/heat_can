@@ -8,4 +8,4 @@
 #define pgm_read_byte(p) (*(const uint8_t*)(p))
 #define memcpy_P memcpy
 #define strlen_P strlen
-#define strlcpy_P strlcpy
+#define strncpy_P strncpy

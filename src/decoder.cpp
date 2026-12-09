@@ -199,7 +199,7 @@ static bool decodeField(const FieldDef& f, const uint8_t* mem, char* out, size_t
     case T_UINT: snprintf(out, cap, "%lu", (unsigned long)raw); return true;
     case T_SLOT:
       for (uint8_t i = 0; i < sizeof(SLOTS) / sizeof(SLOTS[0]); i++) {
-        if (pgm_read_byte(&SLOTS[i].code) == b) { strlcpy_P(out, SLOTS[i].name, cap); return true; }
+        if (pgm_read_byte(&SLOTS[i].code) == b) { strncpy_P(out, SLOTS[i].name, cap - 1); out[cap - 1] = '\0'; return true; }
       }
       return false;
     case T_HKMODE:
