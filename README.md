@@ -1,7 +1,7 @@
 # logamatic-mqtt
 
-[![Build](https://github.com/baetzst/heat_can/actions/workflows/build.yml/badge.svg)](https://github.com/baetzst/heat_can/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/baetzst/heat_can)](https://github.com/baetzst/heat_can/releases/latest)
+[![Build](https://github.com/baetzst/logamatic-mqtt/actions/workflows/build.yml/badge.svg)](https://github.com/baetzst/logamatic-mqtt/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/baetzst/logamatic-mqtt)](https://github.com/baetzst/logamatic-mqtt/releases/latest)
 
 ECO-BUS interface firmware for a Buderus Logamatic 4000 heating controller.
 An ESP8266 (WeMos D1 mini) with an MCP2515 CAN controller gives remote access to the Logamatic ECO-BUS via MQTT:
@@ -40,7 +40,7 @@ The MCP2515 module needs the 8 MHz crystal (`setClockFrequency(8E6)` in the code
 Two more pins are used for the burner (not in the picture): **D2** is an input that reports the burner state (LOW = burner on, published on `status/burnerOn`), **D4** is an output for the burner lockout (driven LOW by `cmd/lockout` = `1`).
 
 ## Installation
-First flash over USB or OTA with [PlatformIO](https://platformio.org/) (`pio run -t upload`; `platformio.ini` uploads to `logamatic.local` via OTA, set `upload_port` to the serial port for the first USB flash), or upload a `logamatic_mqtt_<version>.bin` from the [releases](https://github.com/baetzst/heat_can/releases) on the Firmware tab of a device that already runs this firmware.
+First flash over USB or OTA with [PlatformIO](https://platformio.org/) (`pio run -t upload`; `platformio.ini` uploads to `logamatic.local` via OTA, set `upload_port` to the serial port for the first USB flash), or upload a `logamatic_mqtt_<version>.bin` from the [releases](https://github.com/baetzst/logamatic-mqtt/releases) on the Firmware tab of a device that already runs this firmware.
 After the first flash the device opens its setup access point (see below); enter WiFi and MQTT settings once, they survive all later updates.
 
 ## Web interface
@@ -85,7 +85,7 @@ Besides the raw frames the firmware decodes the Logamatic monitor frames itself 
 `<prefix>data/<Monitor>/<Value>`, e.g. `/heizung/burner/data/Heizkreis_1/Vorlaufisttemperatur`.
 Decoded: heating circuits, hot water, boiler, configuration (outdoor temperature, modules), solar, heat quantity.
 
-With **Home Assistant discovery** enabled (needs the decoded values, prefix `homeassistant`) each value is announced as a sensor of the device "logamatic", with unit and device class. Burner (`status/burnerOn`) and burner lockout (`cmd/lockout`, a switch) are announced too. Availability follows `status/connection`. Entities appear when their first value arrives; Home Assistant needs the MQTT integration.
+With **Home Assistant discovery** enabled (needs the decoded values, prefix `homeassistant`) each value is announced as a sensor of the device "logamatic", with unit and device class. Burner (`status/burnerOn`) and burner lockout (`cmd/lockout`, a switch) are announced too. Availability follows `status/connection`. Entities appear when their first value arrives; Home Assistant needs the MQTT integration. Discovery topics are kept short (`<prefix>/sensor/lm<chip>/<short id>/config`, e.g. `HK1_Betriebswerte_1`) so that brokers and clients with topic length limits (ioBroker mqtt adapter) accept them; entity names stay readable. If you used beta1/beta2, delete the old retained `homeassistant/sensor/logamatic_<chip>/#` topics.
 Both options are **off by default** (only the raw frames are sent); enable them on the Settings tab (card "MQTT data"), where the raw frames can also be switched off. The ioBroker script keeps working as long as the raw frames are enabled.
 
 The decoder is a port of [Buderus-Logamatic-for-iobroker](https://github.com/baetzst/Buderus-Logamatic-for-iobroker) (MIT) and therefore of [flyingflo/logamatic](https://github.com/flyingflo/logamatic). Differences: wall-mounted boilers are called `Kessel_1`..`Kessel_8` (the floor-standing one `Kessel`), `Kesselstatus` and `Brennerstatus` are decoded as bit-flag text like in the current ioBroker script, umlauts in names are written as ae/oe/ss (`Aussentemperatur`), the collector temperature (`Kollektortemperatur`, spelled with K) is signed, and the heat-quantity total is unsigned.

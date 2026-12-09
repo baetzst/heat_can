@@ -260,9 +260,33 @@ static void jesc(char* dst, size_t cap, const char* s) {
   dst[n] = '\0';
 }
 
-// Publishes <ha>/<comp>/logamatic_<chip>/<obj>/config
-static bool discovery(const char* comp, const char* obj, const char* name, const char* stateTopic,
-                      const char* extra) {
+// Short object id for the discovery topic (some brokers/clients, e.g. the ioBroker mqtt adapter,
+// reject long topic names): abbreviated monitor name + field name, at most 34 characters.
+static void shortObj(const char* mon, const char* field, char* out, size_t cap) {
+  static const char* const ABBR[][2] = {{"Heizkreis_", "HK"}, {"Konfiguration", "Konf"}, {"Warmwasser", "WW"}};
+  size_t n = 0;
+  for (auto& a : ABBR) {
+    size_t l = strlen(a[0]);
+    if (!strncmp(mon, a[0], l)) {
+      for (const char* q = a[1]; *q && n + 1 < cap; q++) out[n++] = *q;
+      mon += l; break;
+    }
+  }
+  for (; *mon && n + 1 < cap; mon++) out[n++] = *mon;
+  if (n + 1 < cap) out[n++] = '_';
+  for (const char* f = field; *f && n + 1 < cap; ) {
+    if (!strncmp(f, "temperatur", 10) || !strncmp(f, "Temperatur", 10)) {
+      for (const char* q = "temp"; *q && n + 1 < cap; q++) out[n++] = *q;
+      f += 10;
+    } else out[n++] = *f++;
+  }
+  if (n > 34) n = 34;
+  out[n] = '\0';
+}
+
+// Publishes <ha>/<comp>/lm<chip>/<obj>/config  (uid = long unique id suffix)
+static bool discovery(const char* comp, const char* obj, const char* uid, const char* name,
+                      const char* stateTopic, const char* extra) {
   // static: this runs inside loop() with its small stack
   static char json[800], host[40], nm[64], st[170], av[130], t[200];
   jesc(host, sizeof(host), C.hostname);
@@ -274,9 +298,9 @@ static bool discovery(const char* comp, const char* obj, const char* name, const
     "\"avty_t\":\"%s\",\"pl_avail\":\"Online, HELLO\",\"pl_not_avail\":\"Offline\","
     "\"dev\":{\"ids\":[\"logamatic_%06x\"],\"name\":\"%s\",\"mf\":\"Buderus\","
     "\"mdl\":\"Logamatic 4000 CAN gateway\",\"sw\":\"%s\",\"cu\":\"http://%s.local/\"}%s}",
-    nm, (unsigned)C.chipId, obj, st, av, (unsigned)C.chipId, host, C.version, host, extra ? extra : "");
+    nm, (unsigned)C.chipId, uid, st, av, (unsigned)C.chipId, host, C.version, host, extra ? extra : "");
   if (n <= 0 || n >= (int)sizeof(json)) return true;   // too long: skip, do not retry forever
-  snprintf(t, sizeof(t), "%s/%s/logamatic_%06x/%s/config", C.haPrefix, comp, (unsigned)C.chipId, obj);
+  snprintf(t, sizeof(t), "%s/%s/lm%06x/%s/config", C.haPrefix, comp, (unsigned)C.chipId, obj);
   return pub(t, json, true);
 }
 
@@ -284,11 +308,11 @@ static void deviceEntities() {
   if (!C.ha) return;
   static char x[260], cmd[170];
   jesc(cmd, sizeof(cmd), C.lockCmdTopic);
-  discovery("binary_sensor", "burner", "Brenner", C.burnerTopic,
+  discovery("binary_sensor", "burner", "burner", "Brenner", C.burnerTopic,
             ",\"pl_on\":\"1\",\"pl_off\":\"0\",\"dev_cla\":\"running\"");
   snprintf(x, sizeof(x), ",\"cmd_t\":\"%s\",\"pl_on\":\"1\",\"pl_off\":\"0\",\"stat_on\":\"1\",\"stat_off\":\"0\","
                           "\"icon\":\"mdi:fire-off\"", cmd);
-  discovery("switch", "lockout", "Brennersperre", C.lockStateTopic, x);
+  discovery("switch", "lockout", "lockout", "Brennersperre", C.lockStateTopic, x);
 }
 
 static void sensorExtra(const FieldDef& f, char* x, size_t cap) {
@@ -331,7 +355,7 @@ static Mon* getMon(uint8_t k) {
 }
 
 static void publishField(Mon* m, uint8_t fi, const FieldDef& f) {
-  static char val[256], out[256], topic[200], node[80], x[160], disp[72];   // static: small loop() stack
+  static char val[256], out[256], topic[200], node[80], sobj[40], x[160], disp[72];   // static: small loop() stack
   uint32_t raw;
   if (!decodeField(f, m->mem, val, sizeof(val), raw)) return;
   if (m->sent[fi] && m->last[fi] == raw) return;
@@ -344,7 +368,8 @@ static void publishField(Mon* m, uint8_t fi, const FieldDef& f) {
     for (const char* s = f.name; *s && n < sizeof(disp) - 1; s++) disp[n++] = (*s == '_') ? ' ' : *s;
     disp[n] = '\0';
     sensorExtra(f, x, sizeof(x));
-    if (!discovery("sensor", node, disp, topic, x)) return;
+    shortObj(m->name, f.name, sobj, sizeof(sobj));
+    if (!discovery("sensor", sobj, node, disp, topic, x)) return;
   }
   strlcpy(out, val, sizeof(out));
   if (strlen(out) > 250) out[250] = '\0';   // Home Assistant limits states to 255 characters
