@@ -12,6 +12,7 @@ Based on Basic ESP8266 MQTT example and OTA Example
 #include "version.h"
 #include "webconfig.h"
 #include "logamaticCan.h"
+#include "decoder.h"
 
 // All settings (WiFi, MQTT, passwords, topic prefix, CAN bitrate) come from
 // `cfg`, which is stored in flash and edited via the web interface.
@@ -70,6 +71,25 @@ static void build_topics() {
   buildTopic(topic_cmd_lockout, sizeof(topic_cmd_lockout), "cmd/lockout");
   buildTopic(topic_burner_on, sizeof(topic_burner_on), "status/burnerOn");
   buildTopic(topic_version, sizeof(topic_version), "status/version");
+}
+
+static bool decoderPublish(const char* t, const char* p, bool r) { return mqttPublish(t, p, r); }
+
+static void setup_decoder() {
+  DecoderConfig d;
+  d.decode = cfg.decode;
+  d.ha = cfg.decode && cfg.haDisc;
+  d.prefix = cfg.topicPrefix;
+  d.haPrefix = cfg.haPrefix;
+  d.hostname = cfg.hostname;
+  d.version = FW_VERSION;
+  d.chipId = ESP.getChipId();
+  d.availTopic = topic_status_conn;
+  d.burnerTopic = topic_burner_on;
+  d.lockStateTopic = topic_status_lockout;
+  d.lockCmdTopic = topic_cmd_lockout;
+  d.publish = decoderPublish;
+  decoderInit(d);
 }
 
 // Returns true if connected to the configured network within timeoutMs.
@@ -152,6 +172,7 @@ void callback(char* topic, byte* payload, unsigned int length) {
     _pub_lockout =  true; 
     return;
   }
+  decoderMqtt(topic, payload, length);
   LogamaticCAN.mqttRecv(topic, payload, length);
 }
 
@@ -182,6 +203,8 @@ bool try_mqtt_reconnect() {
     // ... and resubscribe
     mqttClient.subscribe(topic_sub);
     mqttClient.subscribe(LogamaticCAN.send_topic);
+    if (cfg.decode && cfg.haDisc) mqttClient.subscribe(decoderHaStatusTopic());
+    decoderRepublish();
     _pub_lockout = true;
     _burner_on = -1;  // force republish of burner state after reconnect
     return true;
@@ -259,6 +282,7 @@ void setup() {
   bool wifiOk = setup_wifi(wifi_connect_timeout);
   // No/unreachable WiFi: open the setup AP, the web interface stays reachable.
   webconfigBegin(!wifiOk);
+  setup_decoder();
   mqttClient.setServer(cfg.mqttServer, cfg.mqttPort);
   mqttClient.setCallback(callback);
   setup_ota();

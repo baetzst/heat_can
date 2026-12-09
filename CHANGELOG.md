@@ -3,6 +3,12 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
+## 1.1.0 - unreleased
+
+### Added
+- The firmware decodes the Logamatic monitor frames itself and publishes each value as an individual retained MQTT topic `<prefix>data/<Monitor>/<Value>` (port of the ioBroker script).
+- Home Assistant MQTT discovery: all decoded values, the burner state and the burner lockout switch show up automatically as one device. Both features can be switched off on the Settings tab (new card "Home Assistant", discovery prefix configurable).
+
 ## 1.0.3 - 2026-12-08
 
 ### Fixed

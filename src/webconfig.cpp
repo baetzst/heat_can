@@ -181,9 +181,9 @@ static void rowIn(String& p, const char* label, const char* name, const String& 
   rowClose(p);
 }
 
-static void rowCheck(String& p, const char* name, const char* text) {
+static void rowCheck(String& p, const char* name, const char* text, bool checked = false) {
   p += F("<div class=\"row\"><label></label><div class=\"v\"><label class=\"ck\"><input type=\"checkbox\" name=\"");
-  p += name; p += F("\" value=\"1\">"); p += text; p += F("</label></div></div>");
+  p += name; p += F("\" value=\"1\""); if (checked) p += F(" checked"); p += F(">"); p += text; p += F("</label></div></div>");
 }
 
 // Bar with ids <id>_i (fill) and <id>_t (text) so the live status can update it.
@@ -414,6 +414,12 @@ static void settingsPage(const Config& c, const String& alertHtml, const char* a
   rowIn(p, L("Topic-Pr\xC3\xA4""fix", "Topic prefix"), "prefix", c.topicPrefix, "text", 62);
   cardClose(p);
 
+  cardOpen(p, "Home Assistant");
+  rowCheck(p, "decode", L("Werte dekodieren und einzeln per MQTT senden (&lt;prefix&gt;data/...)", "Decode values and publish them individually (&lt;prefix&gt;data/...)"), c.decode);
+  rowCheck(p, "hadisc", L("Home Assistant Discovery", "Home Assistant discovery"), c.haDisc);
+  rowIn(p, L("Discovery-Pr\xC3\xA4""fix", "Discovery prefix"), "haprefix", c.haPrefix, "text", 32);
+  cardClose(p);
+
   cardOpen(p, L("Sicherheit", "Security"));
   rowIn(p, L("Neues Passwort", "New password"), "web", "", "password", 32, keep);
   rowIn(p, L("Wiederholen", "Repeat"), "web2", "", "password", 32);
@@ -479,6 +485,12 @@ static void handleSave() {
   }
   configCopyStr(n.topicPrefix, sizeof(n.topicPrefix), server.arg("prefix"));
   configNormalizePrefix(n.topicPrefix, sizeof(n.topicPrefix));
+
+  n.decode = server.arg("decode") == "1";
+  n.haDisc = server.arg("hadisc") == "1";
+  configCopyStr(n.haPrefix, sizeof(n.haPrefix), server.arg("haprefix"));
+  while (strlen(n.haPrefix) > 0 && n.haPrefix[strlen(n.haPrefix) - 1] == '/') n.haPrefix[strlen(n.haPrefix) - 1] = '\0';
+  if (n.haPrefix[0] == '\0') configCopyStr(n.haPrefix, sizeof(n.haPrefix), "homeassistant");
 
   if (server.arg("ota").length() > 0) configCopyStr(n.otaPass, sizeof(n.otaPass), server.arg("ota"));
   if (server.arg("web").length() > 0) {

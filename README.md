@@ -51,6 +51,17 @@ PlatformIO `espota` keeps working as well (OTA password, default `Donn1EfBu`; ad
 
 **CAN-Log:** shows the most recent CAN frames (RX and TX) live, with pause and filter. Kept in RAM only (last 128 frames), lost on reboot.
 
+## Decoded values and Home Assistant
+Besides the raw frames (`<prefix>can/raw/recv`, unchanged), the firmware decodes the Logamatic monitor frames itself and publishes every value as its own retained topic, only when it changes:
+`<prefix>data/<Monitor>/<Value>`, e.g. `/heizung/burner/data/Heizkreis_1/Vorlaufisttemperatur`.
+Decoded: heating circuits, hot water, boiler, configuration (outdoor temperature, modules), solar, heat quantity.
+
+With **Home Assistant discovery** enabled (default, prefix `homeassistant`) each value is announced as a sensor of the device "heat-can", with unit and device class. Burner (`status/burnerOn`) and burner lockout (`cmd/lockout`, a switch) are announced too. Availability follows `status/connection`. Entities appear when their first value arrives; Home Assistant needs the MQTT integration.
+Both options can be switched off on the Settings tab. The raw topics keep working either way, so the ioBroker script still works in parallel.
+
+The decoder is a port of [Buderus-Logamatic-for-iobroker](https://github.com/baetzst/Buderus-Logamatic-for-iobroker) (MIT) and therefore of [flyingflo/logamatic](https://github.com/flyingflo/logamatic). Differences: wall-mounted boilers are called `Kessel_1`..`Kessel_8` (the floor-standing one `Kessel`), umlauts in names are written as ae/oe/ss (`Aussentemperatur`), the collector temperature is signed, and the heat-quantity total is unsigned.
+`tools/decoder_test` compiles the decoder on a PC and compares it with the ioBroker script (`node ref.js`, `compare.py`).
+
 ## Versioning
 The version lives in `version.txt` (`MAJOR.MINOR.PATCH`). The build embeds it (plus the git commit) in the firmware, shows it on the Status and Firmware tabs, publishes it retained on `<prefix>status/version` and names the binary `heat_can_<version>.bin`.
 Release: bump `version.txt`, add a section `## <version> - <date>` to `CHANGELOG.md`, commit, tag `v<version>` and push the tag. GitHub Actions builds the firmware, creates the release with the changelog section as release notes and attaches the `.bin` (the build fails if the tag does not match `version.txt` or the changelog section is missing).

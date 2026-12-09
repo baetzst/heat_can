@@ -17,6 +17,9 @@ struct Config {
   char topicPrefix[64];   // always ends with '/'
   char otaPass[33];
   char webPass[33];       // password for the web interface (no user name)
+  bool decode;            // decode monitor frames and publish <prefix>data/...
+  bool haDisc;            // Home Assistant MQTT discovery
+  char haPrefix[33];      // discovery prefix (default "homeassistant")
 };
 
 extern Config cfg;
