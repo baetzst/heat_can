@@ -3,7 +3,7 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0-beta1 - unreleased
+## 1.1.0-beta2 - unreleased
 
 ### Changed
 - Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (open network without WiFi password), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository keeps its name `heat_can` for now.

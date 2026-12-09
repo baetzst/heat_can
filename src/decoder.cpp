@@ -263,13 +263,12 @@ static void jesc(char* dst, size_t cap, const char* s) {
 // Publishes <ha>/<comp>/logamatic_<chip>/<obj>/config
 static bool discovery(const char* comp, const char* obj, const char* name, const char* stateTopic,
                       const char* extra) {
-  static char json[800];
-  char host[40], pfx[70], nm[64], st[170], av[130], t[200];
+  // static: this runs inside loop() with its small stack
+  static char json[800], host[40], nm[64], st[170], av[130], t[200];
   jesc(host, sizeof(host), C.hostname);
   jesc(nm, sizeof(nm), name);
   jesc(st, sizeof(st), stateTopic);
   jesc(av, sizeof(av), C.availTopic);
-  (void)pfx;
   int n = snprintf(json, sizeof(json),
     "{\"name\":\"%s\",\"uniq_id\":\"logamatic_%06x_%s\",\"stat_t\":\"%s\","
     "\"avty_t\":\"%s\",\"pl_avail\":\"Online, HELLO\",\"pl_not_avail\":\"Offline\","
@@ -283,7 +282,7 @@ static bool discovery(const char* comp, const char* obj, const char* name, const
 
 static void deviceEntities() {
   if (!C.ha) return;
-  char x[260], cmd[170];
+  static char x[260], cmd[170];
   jesc(cmd, sizeof(cmd), C.lockCmdTopic);
   discovery("binary_sensor", "burner", "Brenner", C.burnerTopic,
             ",\"pl_on\":\"1\",\"pl_off\":\"0\",\"dev_cla\":\"running\"");
@@ -332,16 +331,14 @@ static Mon* getMon(uint8_t k) {
 }
 
 static void publishField(Mon* m, uint8_t fi, const FieldDef& f) {
-  char val[256], out[256];
+  static char val[256], out[256], topic[200], node[80], x[160], disp[72];   // static: small loop() stack
   uint32_t raw;
   if (!decodeField(f, m->mem, val, sizeof(val), raw)) return;
   if (m->sent[fi] && m->last[fi] == raw) return;
-  char topic[200], node[80];
   snprintf(topic, sizeof(topic), "%sdata/%s/%s", C.prefix, m->name, f.name);
   if (!m->sent[fi] && C.ha) {
-    char x[160];
     snprintf(node, sizeof(node), "%s_%s", m->name, f.name);
-    char disp[72]; size_t n = 0;
+    size_t n = 0;
     for (const char* s = m->name; *s && n < 30; s++) disp[n++] = (*s == '_') ? ' ' : *s;
     disp[n++] = ' ';
     for (const char* s = f.name; *s && n < sizeof(disp) - 1; s++) disp[n++] = (*s == '_') ? ' ' : *s;
