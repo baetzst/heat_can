@@ -830,7 +830,7 @@ static void collectHeaders2(S& srv, long) {
 static void startPortal() {
   String apName = "logamatic-mqtt-" + String(ESP.getChipId(), HEX);
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(apName.c_str(), SETUP_AP_PASSWORD);
+  WiFi.softAP(apName.c_str());   // open network on purpose: setup mode only, no password to look up
   if (configHasWifi()) {
     WiFi.begin(cfg.wifiSsid, cfg.wifiPass);  // keep trying the configured network
   }

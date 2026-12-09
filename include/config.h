@@ -26,7 +26,6 @@ struct Config {
 extern Config cfg;
 
 // Fallback AP used when no WiFi is configured or the connection fails.
-#define SETUP_AP_PASSWORD "logamatic-setup"
 
 void configDefaults();
 bool configLoad();             // loads from flash; falls back to defaults. false if nothing stored
