@@ -3,10 +3,10 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0-beta7 - unreleased
+## 1.1.0-beta8 - unreleased
 
 ### Added (settable parameters, read-only)
-- Decodes the configuration frames of all documented parameter groups (see "Einstellbare Parameter Logamatic 4000", 05/2009): heating circuits 1-8 incl. design temperature, heating system and holiday set-back; hot water incl. disinfection, circulation and daily heat-up; boiler; strategy (floor-standing, UBA, FM458); solar; party hours and holiday days of the switching clock channels. Published like the other values, diagnostic in Home Assistant. Writing parameters and the switching programs are not implemented.
+- Decodes the configuration frames of all documented parameter groups (see "Einstellbare Parameter Logamatic 4000", 05/2009): heating circuits 1-8 incl. design temperature, heating system and holiday set-back; hot water incl. disinfection, circulation and daily heat-up; boiler; strategy (floor-standing, UBA, FM458); solar; party hours and holiday days of the switching clock channels. Published like the other values, diagnostic in Home Assistant. Value names follow the terms of the Buderus document (names that already existed in the ioBroker script, e.g. `T_Sommer`, `T_Nacht`, `T_Tag`, `Modus`, `T_s`, are kept). Writing parameters and the switching programs are not implemented.
 
 ### Changed (GPIO, breaking)
 - The burner input / lockout output are now generic optional GPIOs, each switched on or off on the Settings tab (card "GPIO"). Topics renamed: `status/burnerOn` -> `status/in1` (D2), `status/lockout` -> `status/out1` (D4), `cmd/lockout` -> `cmd/out1`. Output semantics are unchanged (`1` = pin LOW). Input 1 and output 1 are enabled by default, so existing wiring keeps working; adapt scripts and delete the old retained topics.

@@ -20,7 +20,7 @@ struct FieldDef {
   uint8_t type;
   uint8_t nb;      // number of bytes
   uint8_t flags;
-  char name[34];
+  char name[40];
 };
 
 struct MonDef {
@@ -102,60 +102,60 @@ static const FieldDef F_CHK[] PROGMEM = {      // heating circuit
   FD(4, T_HKMODE, 1, FL_DIAG, "Modus"),
   FD(18, T_TEMP, 1, FL_DIAG, "Auslegungstemperatur"),
   FD(57, T_HSYS, 1, FL_DIAG, "Heizsystem"),
-  FD(63, T_ABSENK, 1, FL_DIAG, "Ferien_Absenkart"),
-  FD(64, T_AUSSEN, 1, FL_DIAG, "Ferien_Aussenhalt_Temp"),
+  FD(63, T_ABSENK, 1, FL_DIAG, "Absenkart_Ferien"),
+  FD(64, T_AUSSEN, 1, FL_DIAG, "Aussenhalttemperatur_Ferien"),
 };
 static const FieldDef F_CWW[] PROGMEM = {      // hot water
   FD(1, T_ONOFF, 1, FL_DIAG, "Desinfektion"),
-  FD(2, T_TEMP, 1, FL_DIAG, "Desinfektion_T"),
-  FD(3, T_WTAG, 1, FL_DIAG, "Desinfektion_Tag"),
-  FD(4, T_U8, 1, FL_DIAG, "Desinfektion_Stunde"),
+  FD(2, T_TEMP, 1, FL_DIAG, "Desinfektionstemperatur"),
+  FD(3, T_WTAG, 1, FL_DIAG, "Desinfektionstag"),
+  FD(4, T_U8, 1, FL_DIAG, "Desinfektionsstunde"),
   FD(10, T_TEMP, 1, FL_DIAG, "T_s"),
   FD(14, T_HKMODE, 1, FL_DIAG, "Modus"),
-  FD(19, T_U8, 1, FL_DIAG, "Zirkulation_Laeufe_pro_Std"),
-  FD(22, T_HKMODE, 1, FL_DIAG, "Zirkulation_Modus"),
-  FD(44, T_U8, 1, FL_DIAG, "Aufheizung_Uhrzeit"),
+  FD(19, T_U8, 1, FL_DIAG, "Zirkulationspumpenlaeufe_pro_Std"),
+  FD(22, T_HKMODE, 1, FL_DIAG, "Betriebsart_Zirkulationspumpe"),
+  FD(44, T_U8, 1, FL_DIAG, "Uhrzeit_taegliche_Aufheizung"),
 };
 static const FieldDef F_CSTR[] PROGMEM = {     // strategy floor-standing (FM447)
   FD(2, T_KFOLGE, 1, FL_DIAG, "Manuelle_Kesselfolge"),
-  FD(3, T_KFOLGE, 1, FL_DIAG, "Kesselfolge_1"),
-  FD(4, T_KFOLGE, 1, FL_DIAG, "Kesselfolge_2"),
-  FD(5, T_KFOLGE, 1, FL_DIAG, "Kesselfolge_3"),
-  FD(22, T_U8, 1, FL_DIAG, "Gesperrte_Kessel"),
-  FD(23, T_AUSSEN, 1, FL_DIAG, "Lastbegr_Aussentemp_1"),
-  FD(24, T_AUSSEN, 1, FL_DIAG, "Lastbegr_Aussentemp_2"),
-  FD(30, T_AUSSEN, 1, FL_DIAG, "Aussentemp_Grenze_1"),
-  FD(31, T_AUSSEN, 1, FL_DIAG, "Aussentemp_Grenze_2"),
+  FD(3, T_KFOLGE, 1, FL_DIAG, "Strategiefolge_1"),
+  FD(4, T_KFOLGE, 1, FL_DIAG, "Strategiefolge_2"),
+  FD(5, T_KFOLGE, 1, FL_DIAG, "Strategiefolge_3"),
+  FD(22, T_U8, 1, FL_DIAG, "Anzahl_zu_sperrender_Kessel"),
+  FD(23, T_AUSSEN, 1, FL_DIAG, "Lastbegrenzung_Aussentemperaturwert_1"),
+  FD(24, T_AUSSEN, 1, FL_DIAG, "Lastbegrenzung_Aussentemperaturwert_2"),
+  FD(30, T_AUSSEN, 1, FL_DIAG, "Strategie_Aussentemperaturgrenze_1"),
+  FD(31, T_AUSSEN, 1, FL_DIAG, "Strategie_Aussentemperaturgrenze_2"),
 };
 static const FieldDef F_CKES[] PROGMEM = {     // boiler floor-standing
-  FD(12, T_ABGAS, 1, FL_DIAG, "Abgastemperatur_Grenze"),
-  FD(66, T_AUSSEN, 1, FL_DIAG, "Lastbegrenzung_2x1"),
-  FD(73, T_U8, 1, FL_DIAG, "Nachtabsenkung_Kennlinie"),
-  FD(74, T_HKMODE, 1, FL_DIAG, "Kennlinie_Modus"),
-  FD(77, T_HEKT, 2, FL_DIAG, "Leistung_Gas_max"),
-  FD(79, T_HEKT, 2, FL_DIAG, "Leistung_Gas_min"),
-  FD(81, T_HEKT, 2, FL_DIAG, "Leistung_Oel_max"),
-  FD(84, T_HEKT, 2, FL_DIAG, "Leistung_Oel_min"),
-  FD(87, T_U8, 1, FL_DIAG | FL_PCT, "Linearisierung_x"),
-  FD(88, T_U8, 1, FL_DIAG | FL_PCT, "Linearisierung_y"),
+  FD(12, T_ABGAS, 1, FL_DIAG, "Grenze_Abgastemperatur"),
+  FD(66, T_AUSSEN, 1, FL_DIAG, "Lastbegrenzung_2x1_stufiger_Brenner"),
+  FD(73, T_U8, 1, FL_DIAG, "Nachtabsenkung_Kesselkennlinie"),
+  FD(74, T_HKMODE, 1, FL_DIAG, "Betriebsart_Kesselkennlinie"),
+  FD(77, T_HEKT, 2, FL_DIAG, "Maximale_Brennerleistung_Gas"),
+  FD(79, T_HEKT, 2, FL_DIAG, "Minimale_Brennerleistung_Gas"),
+  FD(81, T_HEKT, 2, FL_DIAG, "Maximale_Brennerleistung_Oel"),
+  FD(84, T_HEKT, 2, FL_DIAG, "Minimale_Brennerleistung_Oel"),
+  FD(87, T_U8, 1, FL_DIAG | FL_PCT, "Korrekturpunkt_x_Linearisierung"),
+  FD(88, T_U8, 1, FL_DIAG | FL_PCT, "Korrekturpunkt_y_Linearisierung"),
 };
 static const FieldDef F_CSOL[] PROGMEM = {     // solar (FM443)
   FD(4, T_SOLMODE, 1, FL_DIAG, "Betriebsart"),
   FD(5, T_SOLVERB, 1, FL_DIAG, "Verbraucher_Umschaltung"),
-  FD(7, T_TEMP, 1, FL_DIAG, "T_max_Speicher_1"),
-  FD(8, T_TEMP, 1, FL_DIAG, "T_min_Speicher_1"),
-  FD(18, T_TEMP, 1, FL_DIAG, "T_max_Speicher_2"),
+  FD(7, T_TEMP, 1, FL_DIAG, "Maximaltemperatur_Speicher_1"),
+  FD(8, T_TEMP, 1, FL_DIAG, "Minimaltemperatur_Speicher_1"),
+  FD(18, T_TEMP, 1, FL_DIAG, "Maximaltemperatur_Speicher_2"),
   FD(28, T_PCT10, 1, FL_DIAG, "Glykolanteil"),
 };
 static const FieldDef F_CUBA[] PROGMEM = {     // strategy wall-hung (UBA, FM456/457)
   FD(3, T_FOLGE, 1, FL_DIAG, "Folgeumkehr"),
-  FD(7, T_U8, 1, FL_DIAG, "Anhebung_Hydr_Weiche"),
+  FD(7, T_U8, 1, FL_DIAG, "Anhebung_Sollwert_hydraulische_Weiche"),
 };
 static const FieldDef F_C458[] PROGMEM = {     // strategy FM458
-  FD(5, T_U8, 1, FL_DIAG, "Freigegebene_Kessel_ext"),
-  FD(7, T_AUSSEN, 1, FL_DIAG, "Schwelle_min_Kessel"),
-  FD(8, T_AUSSEN, 1, FL_DIAG, "Schwelle_alle_Kessel"),
-  FD(9, T_U8, 1, FL_DIAG, "Max_Kessel_warm"),
+  FD(5, T_U8, 1, FL_DIAG, "Anzahl_freigegebener_Kessel_extern"),
+  FD(7, T_AUSSEN, 1, FL_DIAG, "Schwelle_minimale_Kesselanzahl"),
+  FD(8, T_AUSSEN, 1, FL_DIAG, "Schwelle_Freigabe_aller_Kessel"),
+  FD(9, T_U8, 1, FL_DIAG, "Max_Kessel_bei_warmer_Aussentemp"),
   FD(12, T_U8, 1, FL_DIAG, "Kesselfolge_A"),
   FD(14, T_U8, 1, FL_DIAG, "Kesselfolge_B"),
   FD(15, T_U8, 1, FL_DIAG, "Kesselfolge_C"),
@@ -165,7 +165,7 @@ static const FieldDef F_C458[] PROGMEM = {     // strategy FM458
   FD(19, T_AUSSEN, 1, FL_DIAG, "Umschaltschwelle_C"),
 };
 static const FieldDef F_CSCH[] PROGMEM = {     // switching clock channel (party / holidays only)
-  FD(2, T_U8, 1, FL_DIAG, "Party_Stunden"),
+  FD(2, T_U8, 1, FL_DIAG, "Heizzeitverlaengerung"),
   FD(3, T_U8, 1, FL_DIAG, "Ferientage"),
 };
 
