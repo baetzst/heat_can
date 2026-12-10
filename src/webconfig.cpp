@@ -396,12 +396,14 @@ static void handleStatus() {
   rowRO(p, L("CAN-Fehler", "CAN errors"), v.canerr, "canerr");
   cardClose(p);
 
-  cardOpen(p, "GPIO");
-  rowRO(p, L("Eingang 1 (D2)", "Input 1 (D2)"), v.in[0], "in1");
-  rowRO(p, L("Eingang 2 (D3)", "Input 2 (D3)"), v.in[1], "in2");
-  rowRO(p, L("Ausgang 1 (D4)", "Output 1 (D4)"), v.out[0], "out1");
-  rowRO(p, L("Ausgang 2 (D0)", "Output 2 (D0)"), v.out[1], "out2");
-  cardClose(p);
+  if (cfg.gpioIn[0] || cfg.gpioIn[1] || cfg.gpioOut[0] || cfg.gpioOut[1]) {   // disabled pins are not shown
+    cardOpen(p, "GPIO");
+    if (cfg.gpioIn[0]) rowRO(p, L("Eingang 1 (D2)", "Input 1 (D2)"), v.in[0], "in1");
+    if (cfg.gpioIn[1]) rowRO(p, L("Eingang 2 (D3)", "Input 2 (D3)"), v.in[1], "in2");
+    if (cfg.gpioOut[0]) rowRO(p, L("Ausgang 1 (D4)", "Output 1 (D4)"), v.out[0], "out1");
+    if (cfg.gpioOut[1]) rowRO(p, L("Ausgang 2 (D0)", "Output 2 (D0)"), v.out[1], "out2");
+    cardClose(p);
+  }
   p += FPSTR(STATUS_JS);
   sendPage(p);
 }

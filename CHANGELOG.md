@@ -3,7 +3,7 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0-beta8 - unreleased
+## 1.1.0-beta9 - unreleased
 
 ### Added (settable parameters, read-only)
 - Decodes the configuration frames of all documented parameter groups (see "Einstellbare Parameter Logamatic 4000", 05/2009): heating circuits 1-8 incl. design temperature, heating system and holiday set-back; hot water incl. disinfection, circulation and daily heat-up; boiler; strategy (floor-standing, UBA, FM458); solar; party hours and holiday days of the switching clock channels. Published like the other values, diagnostic in Home Assistant. Value names follow the terms of the Buderus document (names that already existed in the ioBroker script, e.g. `T_Sommer`, `T_Nacht`, `T_Tag`, `Modus`, `T_s`, are kept). Writing parameters and the switching programs are not implemented.
@@ -11,7 +11,7 @@ Release notes live here; the section of the tagged version becomes the text of t
 ### Changed (GPIO, breaking)
 - The burner input / lockout output are now generic optional GPIOs, each switched on or off on the Settings tab (card "GPIO"). Topics renamed: `status/burnerOn` -> `status/in1` (D2), `status/lockout` -> `status/out1` (D4), `cmd/lockout` -> `cmd/out1`. Output semantics are unchanged (`1` = pin LOW). Input 1 and output 1 are enabled by default, so existing wiring keeps working; adapt scripts and delete the old retained topics.
 - Added input 2 (D3, `status/in2`) and output 2 (D0, `cmd/out2`, `status/out2`), disabled by default. Home Assistant discovery announces the enabled ones ("Eingang 1/2", "Ausgang 1/2"); the former `burner`/`lockout` entities are gone (delete their retained configs `homeassistant/+/logamatic_<chip>/burner|lockout/config`).
-- Status tab has its own "GPIO" card showing all four pins (disabled ones are marked as such).
+- Status tab has its own "GPIO" card with the enabled pins (disabled pins are not shown).
 
 ### Changed
 - Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (open network without WiFi password), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository was renamed to `baetzst/logamatic-mqtt` as well.
