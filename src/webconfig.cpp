@@ -290,8 +290,9 @@ static void collectStatus(StatusVals& v) {
   if (mqttClient.connected()) v.mqtt = L("verbunden", "connected");
   else v.mqtt = String(L("getrennt", "disconnected")) + " (rc " + mqttClient.state() + ")";
   for (int i = 0; i < 2; i++) {
-    v.in[i] = inState[i] < 0 ? String("-") : String(inState[i] ? L("an", "on") : L("aus", "off"));
-    v.out[i] = outState[i] ? L("an", "on") : L("aus", "off");
+    String off = L("deaktiviert", "disabled");
+    v.in[i] = !cfg.gpioIn[i] ? off : inState[i] < 0 ? String("-") : String(inState[i] ? L("an", "on") : L("aus", "off"));
+    v.out[i] = !cfg.gpioOut[i] ? off : String(outState[i] ? L("an", "on") : L("aus", "off"));
   }
   uint32_t rx, tx;
   canLogCounts(rx, tx);
@@ -391,12 +392,15 @@ static void handleStatus() {
   cardClose(p);
 
   cardOpen(p, L("Heizung", "Heating"));
-  if (cfg.gpioIn[0]) rowRO(p, L("Eingang 1 (D2)", "Input 1 (D2)"), v.in[0], "in1");
-  if (cfg.gpioIn[1]) rowRO(p, L("Eingang 2 (D3)", "Input 2 (D3)"), v.in[1], "in2");
-  if (cfg.gpioOut[0]) rowRO(p, L("Ausgang 1 (D4)", "Output 1 (D4)"), v.out[0], "out1");
-  if (cfg.gpioOut[1]) rowRO(p, L("Ausgang 2 (D0)", "Output 2 (D0)"), v.out[1], "out2");
   rowRO(p, L("CAN-Frames", "CAN frames"), v.frames, "frames");
   rowRO(p, L("CAN-Fehler", "CAN errors"), v.canerr, "canerr");
+  cardClose(p);
+
+  cardOpen(p, "GPIO");
+  rowRO(p, L("Eingang 1 (D2)", "Input 1 (D2)"), v.in[0], "in1");
+  rowRO(p, L("Eingang 2 (D3)", "Input 2 (D3)"), v.in[1], "in2");
+  rowRO(p, L("Ausgang 1 (D4)", "Output 1 (D4)"), v.out[0], "out1");
+  rowRO(p, L("Ausgang 2 (D0)", "Output 2 (D0)"), v.out[1], "out2");
   cardClose(p);
   p += FPSTR(STATUS_JS);
   sendPage(p);
