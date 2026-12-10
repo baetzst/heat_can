@@ -3,7 +3,7 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0-beta9 - unreleased
+## 1.1.0 - 2026-12-10
 
 ### Added (settable parameters, read-only)
 - Decodes the configuration frames of all documented parameter groups (see "Einstellbare Parameter Logamatic 4000", 05/2009): heating circuits 1-8 incl. design temperature, heating system and holiday set-back; hot water incl. disinfection, circulation and daily heat-up; boiler; strategy (floor-standing, UBA, FM458); solar; party hours and holiday days of the switching clock channels. Published like the other values, diagnostic in Home Assistant. Value names follow the terms of the Buderus document (names that already existed in the ioBroker script, e.g. `T_Sommer`, `T_Nacht`, `T_Tag`, `Modus`, `T_s`, are kept). Writing parameters and the switching programs are not implemented.
