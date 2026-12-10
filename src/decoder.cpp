@@ -9,7 +9,9 @@
 
 enum Type : uint8_t {
   T_U8, T_HEX, T_TEMP, T_RAUM, T_AUSSEN, T_SOLT, T_COLL, T_HOURS, T_UINT,
-  T_SLOT, T_HKMODE, T_KESSEL, T_BRENNER, T_HKS1, T_HKS2, T_WWS1, T_WWS2, T_SOLST, T_SBW1, T_SBW2, T_SBW3
+  T_SLOT, T_HKMODE, T_KESSEL, T_BRENNER, T_HKS1, T_HKS2, T_WWS1, T_WWS2, T_SOLST, T_SBW1, T_SBW2, T_SBW3,
+  // settable parameters (configuration frames)
+  T_ONOFF, T_WTAG, T_HSYS, T_ABSENK, T_KFOLGE, T_FOLGE, T_SOLMODE, T_SOLVERB, T_HEKT, T_ABGAS, T_PCT10
 };
 enum : uint8_t { FL_DIAG = 1, FL_PCT = 2, FL_TOTAL = 4 };
 
@@ -91,15 +93,80 @@ static const FieldDef F_WW[] PROGMEM = {
   FD(2, T_TEMP, 1, 0, "Warmwasser_Solltemperatur"),
   FD(3, T_TEMP, 1, 0, "Warmwasser_Isttemperatur"),
 };
-static const FieldDef F_CHK[] PROGMEM = {
+// ---- settable parameters (configuration frames, "Einstellbare Parameter Logamatic 4000", 05/2009) ----
+// Index = block offset (multiples of 7) + byte number - 1. Frames are only sent by the controller on request.
+static const FieldDef F_CHK[] PROGMEM = {      // heating circuit
   FD(1, T_AUSSEN, 1, FL_DIAG, "T_Sommer"),
   FD(2, T_RAUM, 1, FL_DIAG, "T_Nacht"),
   FD(3, T_RAUM, 1, FL_DIAG, "T_Tag"),
   FD(4, T_HKMODE, 1, FL_DIAG, "Modus"),
+  FD(18, T_TEMP, 1, FL_DIAG, "Auslegungstemperatur"),
+  FD(57, T_HSYS, 1, FL_DIAG, "Heizsystem"),
+  FD(63, T_ABSENK, 1, FL_DIAG, "Ferien_Absenkart"),
+  FD(64, T_AUSSEN, 1, FL_DIAG, "Ferien_Aussenhalt_Temp"),
 };
-static const FieldDef F_CWW[] PROGMEM = {
+static const FieldDef F_CWW[] PROGMEM = {      // hot water
+  FD(1, T_ONOFF, 1, FL_DIAG, "Desinfektion"),
+  FD(2, T_TEMP, 1, FL_DIAG, "Desinfektion_T"),
+  FD(3, T_WTAG, 1, FL_DIAG, "Desinfektion_Tag"),
+  FD(4, T_U8, 1, FL_DIAG, "Desinfektion_Stunde"),
   FD(10, T_TEMP, 1, FL_DIAG, "T_s"),
   FD(14, T_HKMODE, 1, FL_DIAG, "Modus"),
+  FD(19, T_U8, 1, FL_DIAG, "Zirkulation_Laeufe_pro_Std"),
+  FD(22, T_HKMODE, 1, FL_DIAG, "Zirkulation_Modus"),
+  FD(44, T_U8, 1, FL_DIAG, "Aufheizung_Uhrzeit"),
+};
+static const FieldDef F_CSTR[] PROGMEM = {     // strategy floor-standing (FM447)
+  FD(2, T_KFOLGE, 1, FL_DIAG, "Manuelle_Kesselfolge"),
+  FD(3, T_KFOLGE, 1, FL_DIAG, "Kesselfolge_1"),
+  FD(4, T_KFOLGE, 1, FL_DIAG, "Kesselfolge_2"),
+  FD(5, T_KFOLGE, 1, FL_DIAG, "Kesselfolge_3"),
+  FD(22, T_U8, 1, FL_DIAG, "Gesperrte_Kessel"),
+  FD(23, T_AUSSEN, 1, FL_DIAG, "Lastbegr_Aussentemp_1"),
+  FD(24, T_AUSSEN, 1, FL_DIAG, "Lastbegr_Aussentemp_2"),
+  FD(30, T_AUSSEN, 1, FL_DIAG, "Aussentemp_Grenze_1"),
+  FD(31, T_AUSSEN, 1, FL_DIAG, "Aussentemp_Grenze_2"),
+};
+static const FieldDef F_CKES[] PROGMEM = {     // boiler floor-standing
+  FD(12, T_ABGAS, 1, FL_DIAG, "Abgastemperatur_Grenze"),
+  FD(66, T_AUSSEN, 1, FL_DIAG, "Lastbegrenzung_2x1"),
+  FD(73, T_U8, 1, FL_DIAG, "Nachtabsenkung_Kennlinie"),
+  FD(74, T_HKMODE, 1, FL_DIAG, "Kennlinie_Modus"),
+  FD(77, T_HEKT, 2, FL_DIAG, "Leistung_Gas_max"),
+  FD(79, T_HEKT, 2, FL_DIAG, "Leistung_Gas_min"),
+  FD(81, T_HEKT, 2, FL_DIAG, "Leistung_Oel_max"),
+  FD(84, T_HEKT, 2, FL_DIAG, "Leistung_Oel_min"),
+  FD(87, T_U8, 1, FL_DIAG | FL_PCT, "Linearisierung_x"),
+  FD(88, T_U8, 1, FL_DIAG | FL_PCT, "Linearisierung_y"),
+};
+static const FieldDef F_CSOL[] PROGMEM = {     // solar (FM443)
+  FD(4, T_SOLMODE, 1, FL_DIAG, "Betriebsart"),
+  FD(5, T_SOLVERB, 1, FL_DIAG, "Verbraucher_Umschaltung"),
+  FD(7, T_TEMP, 1, FL_DIAG, "T_max_Speicher_1"),
+  FD(8, T_TEMP, 1, FL_DIAG, "T_min_Speicher_1"),
+  FD(18, T_TEMP, 1, FL_DIAG, "T_max_Speicher_2"),
+  FD(28, T_PCT10, 1, FL_DIAG, "Glykolanteil"),
+};
+static const FieldDef F_CUBA[] PROGMEM = {     // strategy wall-hung (UBA, FM456/457)
+  FD(3, T_FOLGE, 1, FL_DIAG, "Folgeumkehr"),
+  FD(7, T_U8, 1, FL_DIAG, "Anhebung_Hydr_Weiche"),
+};
+static const FieldDef F_C458[] PROGMEM = {     // strategy FM458
+  FD(5, T_U8, 1, FL_DIAG, "Freigegebene_Kessel_ext"),
+  FD(7, T_AUSSEN, 1, FL_DIAG, "Schwelle_min_Kessel"),
+  FD(8, T_AUSSEN, 1, FL_DIAG, "Schwelle_alle_Kessel"),
+  FD(9, T_U8, 1, FL_DIAG, "Max_Kessel_warm"),
+  FD(12, T_U8, 1, FL_DIAG, "Kesselfolge_A"),
+  FD(14, T_U8, 1, FL_DIAG, "Kesselfolge_B"),
+  FD(15, T_U8, 1, FL_DIAG, "Kesselfolge_C"),
+  FD(16, T_U8, 1, FL_DIAG, "Kesselfolge_D"),
+  FD(17, T_AUSSEN, 1, FL_DIAG, "Umschaltschwelle_A"),
+  FD(18, T_AUSSEN, 1, FL_DIAG, "Umschaltschwelle_B"),
+  FD(19, T_AUSSEN, 1, FL_DIAG, "Umschaltschwelle_C"),
+};
+static const FieldDef F_CSCH[] PROGMEM = {     // switching clock channel (party / holidays only)
+  FD(2, T_U8, 1, FL_DIAG, "Party_Stunden"),
+  FD(3, T_U8, 1, FL_DIAG, "Ferientage"),
 };
 
 #define NF(a) (sizeof(a) / sizeof(a[0]))
@@ -121,9 +188,21 @@ static const MonDef MONS[] PROGMEM = {
   MD(0x9B, 0, 36, F_WMZ, "Waermemenge"),
   MD(0x9E, 0, 54, F_SOLAR, "Solar"),
   // configuration frames (only seen when somebody requests them)
-  MD(0x07, 1, 62, F_CHK, "Heizkreis_1"), MD(0x08, 1, 62, F_CHK, "Heizkreis_2"),
-  MD(0x16, 1, 62, F_CHK, "Heizkreis_5"),
-  MD(0x0C, 1, 41, F_CWW, "Warmwasser"),
+  MD(0x07, 1, 69, F_CHK, "Heizkreis_1"), MD(0x08, 1, 69, F_CHK, "Heizkreis_2"),
+  MD(0x09, 1, 69, F_CHK, "Heizkreis_3"), MD(0x0A, 1, 69, F_CHK, "Heizkreis_4"),
+  MD(0x16, 1, 69, F_CHK, "Heizkreis_5"), MD(0x18, 1, 69, F_CHK, "Heizkreis_6"),
+  MD(0x1A, 1, 69, F_CHK, "Heizkreis_7"), MD(0x1C, 1, 69, F_CHK, "Heizkreis_8"),
+  MD(0x0C, 1, 48, F_CWW, "Warmwasser"),
+  MD(0x10, 1, 90, F_CKES, "Kessel"),
+  MD(0x20, 1, 34, F_CSTR, "Strategie"),
+  MD(0x0E, 1, 13, F_CUBA, "Strategie_UBA"),
+  MD(0x26, 1, 20, F_C458, "Strategie_FM458"),
+  MD(0x24, 1, 34, F_CSOL, "Solar"),
+  MD(0x11, 1, 6, F_CSCH, "Schaltuhr_1"), MD(0x12, 1, 6, F_CSCH, "Schaltuhr_2"),
+  MD(0x13, 1, 6, F_CSCH, "Schaltuhr_3"), MD(0x14, 1, 6, F_CSCH, "Schaltuhr_4"),
+  MD(0x15, 1, 6, F_CSCH, "Schaltuhr_5"), MD(0x17, 1, 6, F_CSCH, "Schaltuhr_6"),
+  MD(0x19, 1, 6, F_CSCH, "Schaltuhr_7"), MD(0x1B, 1, 6, F_CSCH, "Schaltuhr_8"),
+  MD(0x1D, 1, 6, F_CSCH, "Schaltuhr_9"), MD(0x1F, 1, 6, F_CSCH, "Schaltuhr_10"),
 };
 #define NMON (sizeof(MONS) / sizeof(MONS[0]))
 
@@ -170,6 +249,23 @@ static const SlotName SLOTS[] PROGMEM = {
   {7, "FM445"}, {8, "FM451"}, {9, "FM454"}, {10, "ZM424"}, {11, "UBA"}, {12, "FM452"},
   {13, "FM448"}, {14, "ZM433"}, {15, "FM446"}, {16, "FM443"}, {17, "FM455"}, {21, "FM444"},
 };
+
+// Enum names: NUL separated blobs, value n = n-th string
+static const char S_ONOFF[] PROGMEM = "AUS\0EIN";
+static const char S_WTAG[] PROGMEM = "Montag\0Dienstag\0Mittwoch\0Donnerstag\0Freitag\0Samstag\0Sonntag\0t\xC3\xA4glich";
+static const char S_HSYS[] PROGMEM = "kein Heizsystem\0Heizk\xC3\xB6rper\0Konvektor\0Fu\xC3\x9F" "boden\0Fu\xC3\x9F" "punkt\0konstant\0Raumregler\0EIB";
+static const char S_ABSENK[] PROGMEM = "Abschalt\0Reduziert\0Raumhalt\0Au\xC3\x9F" "enhalt";
+static const char S_FOLGE[] PROGMEM = "Automatisch\0Folge";
+static const char S_SOLMODE[] PROGMEM = "Aus\0Automatik\0Ein";
+static const char S_SOLVERB[] PROGMEM = "Automatisch\0nur Speicher 1\0nur Speicher 2";
+static const char S_KFOLGE[] PROGMEM = "1-2-3\0" "2-1-3\0" "3-2-1\0" "1-3-2\0" "2-3-1\0" "3-1-2";
+
+static void pickName(char* out, size_t cap, const char* blob, uint8_t count, uint8_t v, uint8_t base = 0) {
+  if (v < base || v - base >= count) { snprintf(out, cap, "Val_%u", (unsigned)v); return; }
+  for (uint8_t i = base; i < v; i++) blob += strlen_P(blob) + 1;
+  strncpy_P(out, blob, cap - 1);
+  out[cap - 1] = '\0';
+}
 
 static void flags(char* out, size_t cap, const char* blob, uint8_t nbits, uint8_t v) {
   out[0] = '\0';
@@ -222,6 +318,17 @@ static bool decodeField(const FieldDef& f, const uint8_t* mem, char* out, size_t
     case T_SBW1: flags(out, cap, S_SB1, 4, b); return true;
     case T_SBW2: flags(out, cap, S_SB2, 8, b); return true;
     case T_SBW3: flags(out, cap, S_SB3, 5, b); return true;
+    case T_ONOFF: pickName(out, cap, S_ONOFF, 2, b); return true;
+    case T_WTAG: pickName(out, cap, S_WTAG, 8, b); return true;
+    case T_HSYS: pickName(out, cap, S_HSYS, 8, b); return true;
+    case T_ABSENK: pickName(out, cap, S_ABSENK, 4, b); return true;
+    case T_FOLGE: pickName(out, cap, S_FOLGE, 2, b); return true;
+    case T_SOLMODE: pickName(out, cap, S_SOLMODE, 3, b); return true;
+    case T_SOLVERB: pickName(out, cap, S_SOLVERB, 3, b); return true;
+    case T_KFOLGE: pickName(out, cap, S_KFOLGE, 6, b, 1); return true;   // 1..6
+    case T_HEKT: snprintf(out, cap, "%u", (unsigned)(((raw >> 8) & 0xFF) * 100 + (raw & 0xFF))); return true;  // kW
+    case T_ABGAS: snprintf(out, cap, "%u", (unsigned)b * 5); return true;     // 5 degree steps
+    case T_PCT10: snprintf(out, cap, "%u", (unsigned)b * 10); return true;    // 10 % steps
     case T_SOLST:
       if (b == 0) return false;
       switch (b) {
@@ -302,10 +409,12 @@ static void deviceEntities() {
 static void sensorExtra(const FieldDef& f, char* x, size_t cap) {
   const char* unit = nullptr; const char* dc = nullptr; const char* sc = nullptr;
   switch (f.type) {
-    case T_TEMP: case T_RAUM: case T_AUSSEN: case T_SOLT: case T_COLL:
+    case T_TEMP: case T_RAUM: case T_AUSSEN: case T_SOLT: case T_COLL: case T_ABGAS:
       unit = "\xC2\xB0""C"; dc = "temperature"; sc = "measurement"; break;
     case T_HOURS: unit = "h"; dc = "duration"; sc = "total_increasing"; break;
     case T_U8: sc = "measurement"; break;
+    case T_HEKT: unit = "kW"; dc = "power"; sc = "measurement"; break;
+    case T_PCT10: unit = "%"; sc = "measurement"; break;
     case T_UINT: if (f.flags & FL_TOTAL) sc = "total_increasing"; break;
   }
   if (f.flags & FL_PCT) unit = "%";
