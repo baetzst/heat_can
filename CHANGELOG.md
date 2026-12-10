@@ -3,6 +3,36 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
+## 1.1.0 - 2026-12-10
+
+### Added (settable parameters, read-only)
+- Decodes the configuration frames of all documented parameter groups (see "Einstellbare Parameter Logamatic 4000", 05/2009): heating circuits 1-8 incl. design temperature, heating system and holiday set-back; hot water incl. disinfection, circulation and daily heat-up; boiler; strategy (floor-standing, UBA, FM458); solar; party hours and holiday days of the switching clock channels. Published like the other values, diagnostic in Home Assistant. Value names follow the terms of the Buderus document (names that already existed in the ioBroker script, e.g. `T_Sommer`, `T_Nacht`, `T_Tag`, `Modus`, `T_s`, are kept). Writing parameters and the switching programs are not implemented.
+
+### Changed (GPIO, breaking)
+- The burner input / lockout output are now generic optional GPIOs, each switched on or off on the Settings tab (card "GPIO"). Topics renamed: `status/burnerOn` -> `status/in1` (D2), `status/lockout` -> `status/out1` (D4), `cmd/lockout` -> `cmd/out1`. Output semantics are unchanged (`1` = pin LOW). Input 1 and output 1 are enabled by default, so existing wiring keeps working; adapt scripts and delete the old retained topics.
+- Added input 2 (D3, `status/in2`) and output 2 (D0, `cmd/out2`, `status/out2`), disabled by default. Home Assistant discovery announces the enabled ones ("Eingang 1/2", "Ausgang 1/2"); the former `burner`/`lockout` entities are gone (delete their retained configs `homeassistant/+/logamatic_<chip>/burner|lockout/config`).
+- Status tab has its own "GPIO" card with the enabled pins (disabled pins are not shown).
+
+### Changed
+- Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (open network without WiFi password), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository was renamed to `baetzst/logamatic-mqtt` as well.
+- Releases additionally contain a copy named `heat_can_<version>.bin`, so the one-click update of devices running 1.0.x still finds the file. It will be dropped later.
+
+### Changed (setup mode)
+- The setup access point has no WiFi password any more (open network). It only exists while the device has no usable WiFi configuration; the web password (default `admin`) still protects Settings and Firmware.
+
+### Added
+- Factory reset when the web password is forgotten: press the RST button 5 times in a row (each press within 8 s of the previous restart). Deletes all settings; the login page shows the hint.
+- New tab "Values" (Werte) showing all decoded values live, independent of the MQTT settings.
+- Settings: switch to turn off the raw frames on MQTT (`can/raw/recv`).
+- The Reboot button is also available on the login page of Settings and Firmware (no password needed).
+- The firmware decodes the Logamatic monitor frames itself and publishes each value as an individual retained MQTT topic `<prefix>data/<Monitor>/<Value>` (port of the ioBroker script).
+- Home Assistant MQTT discovery: all decoded values, the burner state and the burner lockout switch show up automatically as one device. Both features can be switched off on the Settings tab (new card "MQTT data", discovery prefix configurable). Both are **off by default**, only the raw frames are sent, as before.
+
+## 1.0.3 - 2026-12-08
+
+### Fixed
+- The browser cached the stylesheet for 24 hours, so layout fixes (such as the smartphone layout from 1.0.2) did not show up after a firmware update. The stylesheet URL now contains the firmware version.
+
 ## 1.0.2 - 2026-12-08
 
 ### Fixed

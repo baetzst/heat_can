@@ -30,13 +30,19 @@ void configNormalizePrefix(char* prefix, size_t cap) {
 
 void configDefaults() {
   memset(&cfg, 0, sizeof(cfg));
-  configCopyStr(cfg.hostname, sizeof(cfg.hostname), "heat-can");
+  configCopyStr(cfg.hostname, sizeof(cfg.hostname), "logamatic");
   cfg.mqttPort = 1883;
   configCopyStr(cfg.topicPrefix, sizeof(cfg.topicPrefix), "/heizung/burner/");
   // Same defaults as the former hardcoded values, so a fresh device is still
   // reachable for the first OTA upload. Change both in the web interface.
   configCopyStr(cfg.otaPass, sizeof(cfg.otaPass), "Donn1EfBu");
   configCopyStr(cfg.webPass, sizeof(cfg.webPass), "admin");
+  cfg.raw = true;
+  cfg.decode = false;
+  cfg.haDisc = false;
+  cfg.gpioIn[0] = true;  cfg.gpioIn[1] = false;    // in1/out1 = the former burner input / lockout output
+  cfg.gpioOut[0] = true; cfg.gpioOut[1] = false;
+  configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), "homeassistant");
 }
 
 bool configHasWifi() {
@@ -57,6 +63,14 @@ static void applyKey(const String& key, const String& val) {
   else if (key == "topic_prefix") configCopyStr(cfg.topicPrefix, sizeof(cfg.topicPrefix), val);
   else if (key == "ota_pass") configCopyStr(cfg.otaPass, sizeof(cfg.otaPass), val);
   else if (key == "web_pass") configCopyStr(cfg.webPass, sizeof(cfg.webPass), val);
+  else if (key == "raw") cfg.raw = (val == "1");
+  else if (key == "decode") cfg.decode = (val == "1");
+  else if (key == "ha_disc") cfg.haDisc = (val == "1");
+  else if (key == "ha_prefix") configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), val);
+  else if (key == "gpio_in1") cfg.gpioIn[0] = (val == "1");
+  else if (key == "gpio_in2") cfg.gpioIn[1] = (val == "1");
+  else if (key == "gpio_out1") cfg.gpioOut[0] = (val == "1");
+  else if (key == "gpio_out2") cfg.gpioOut[1] = (val == "1");
 }
 
 static bool mountFs() {
@@ -80,6 +94,7 @@ bool configLoad() {
   }
   f.close();
   configNormalizePrefix(cfg.topicPrefix, sizeof(cfg.topicPrefix));
+  if (cfg.haPrefix[0] == '\0') configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), "homeassistant");
   return true;
 }
 
@@ -100,6 +115,14 @@ bool configSave() {
   s += "topic_prefix="; s += cfg.topicPrefix; s += '\n';
   s += "ota_pass="; s += cfg.otaPass; s += '\n';
   s += "web_pass="; s += cfg.webPass; s += '\n';
+  s += "raw="; s += cfg.raw ? '1' : '0'; s += '\n';
+  s += "decode="; s += cfg.decode ? '1' : '0'; s += '\n';
+  s += "ha_disc="; s += cfg.haDisc ? '1' : '0'; s += '\n';
+  s += "ha_prefix="; s += cfg.haPrefix; s += '\n';
+  s += "gpio_in1="; s += cfg.gpioIn[0] ? '1' : '0'; s += '\n';
+  s += "gpio_in2="; s += cfg.gpioIn[1] ? '1' : '0'; s += '\n';
+  s += "gpio_out1="; s += cfg.gpioOut[0] ? '1' : '0'; s += '\n';
+  s += "gpio_out2="; s += cfg.gpioOut[1] ? '1' : '0'; s += '\n';
   size_t written = f.write((const uint8_t*)s.c_str(), s.length());
   f.close();
   if (written != s.length()) {

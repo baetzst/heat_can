@@ -7,6 +7,7 @@
 #include "config.h"
 #include "webconfig.h"
 #include "canlog.h"
+#include "decoder.h"
 #include "logamaticCan.h"
 #include "version.h"
 
@@ -14,8 +15,8 @@
 // Pages are rendered on the device; text is German or English depending on the
 // browser's Accept-Language header.
 
-extern volatile bool lockout;   // main.cpp
-extern int _burner_on;          // main.cpp (-1 = unknown)
+extern volatile bool outState[2];   // main.cpp
+extern int inState[2];             // main.cpp (-1 = unknown)
 
 static ESP8266WebServer server(80);
 static DNSServer dns;
@@ -64,6 +65,8 @@ static const char CSS[] PROGMEM =
   ".bar span{position:absolute;left:0;right:0;top:0;line-height:calc(1.5em + .75rem);text-align:center;color:#212529}"
   "pre{background:#111;color:#ddd;padding:.5rem;height:55vh;overflow:auto;font-size:.8rem;margin:0 0 1rem}"
   "small{color:#6c757d}"
+  ".t{width:100%;border-collapse:collapse;margin-bottom:1rem}.t td{padding:.3rem 0;border-bottom:1px solid #eee;vertical-align:top}"
+  ".t td+td{text-align:right;padding-left:12px;word-break:break-word}"
   "@media(max-width:576px){.row>label{flex:0 0 100%;margin-bottom:.3rem}.row .v{flex:0 0 100%}}";
 
 // ---------------------------------------------------------------- helpers
@@ -132,6 +135,7 @@ static void head(String& p, const char* tab) {
   navLink(p, "/", "Status", strcmp(tab, "status") == 0);
   navLink(p, "/settings", L("Einstellungen", "Settings"), strcmp(tab, "settings") == 0);
   navLink(p, "/firmware", "Firmware", strcmp(tab, "firmware") == 0);
+  navLink(p, "/values", L("Werte", "Values"), strcmp(tab, "values") == 0);
   navLink(p, "/log", "CAN-Log", strcmp(tab, "log") == 0);
   if (isAuthed()) {
     p += F("<form method=\"POST\" action=\"/logout\" class=\"r\"><button class=\"btn o\">");
@@ -181,9 +185,9 @@ static void rowIn(String& p, const char* label, const char* name, const String& 
   rowClose(p);
 }
 
-static void rowCheck(String& p, const char* name, const char* text) {
+static void rowCheck(String& p, const char* name, const char* text, bool checked = false) {
   p += F("<div class=\"row\"><label></label><div class=\"v\"><label class=\"ck\"><input type=\"checkbox\" name=\"");
-  p += name; p += F("\" value=\"1\">"); p += text; p += F("</label></div></div>");
+  p += name; p += F("\" value=\"1\""); if (checked) p += F(" checked"); p += F(">"); p += text; p += F("</label></div></div>");
 }
 
 // Bar with ids <id>_i (fill) and <id>_t (text) so the live status can update it.
@@ -233,6 +237,14 @@ static void loginPage(const char* tab, const char* next) {
   rowClose(p);
   p += F("<button class=\"btn w\" type=\"submit\">");
   p += L("Anmelden", "Login");
+  p += F("</button></form><p><small>");
+  p += L("Passwort vergessen? Den RST-Taster am Ger&auml;t 5&times; schnell hintereinander dr&uuml;cken (jeweils innerhalb von 8 Sekunden nach dem letzten Neustart). Danach werden alle Einstellungen gel&ouml;scht und das Passwort ist wieder <b>admin</b>.",
+         "Forgot the password? Press the RST button on the device 5 times in a row (each time within 8 seconds of the last restart). All settings are then deleted and the password is <b>admin</b> again.");
+  p += F("</small></p>");
+  cardClose(p);
+  cardOpen(p, L("Neustart", "Reboot"));
+  p += F("<form method=\"POST\" action=\"/reboot\"><button class=\"btn g\">");
+  p += L("Ger&auml;t neu starten", "Reboot device");
   p += F("</button></form>");
   cardClose(p);
   sendPage(p);
@@ -260,7 +272,7 @@ static void handleLogout() {
 
 // ---------------------------------------------------------------- status
 struct StatusVals {
-  String up, heap, wifi, ip, sigText, mqtt, burner, lock, frames, canerr;
+  String up, heap, wifi, ip, sigText, mqtt, in[2], out[2], frames, canerr;
   int sig;   // signal quality in percent
 };
 
@@ -277,8 +289,11 @@ static void collectStatus(StatusVals& v) {
   v.sigText = sta ? String(rssi) + " dBm" : String("-");
   if (mqttClient.connected()) v.mqtt = L("verbunden", "connected");
   else v.mqtt = String(L("getrennt", "disconnected")) + " (rc " + mqttClient.state() + ")";
-  v.burner = _burner_on < 0 ? String("-") : String(_burner_on ? L("an", "on") : L("aus", "off"));
-  v.lock = lockout ? L("aktiv", "active") : L("inaktiv", "inactive");
+  for (int i = 0; i < 2; i++) {
+    String off = L("deaktiviert", "disabled");
+    v.in[i] = !cfg.gpioIn[i] ? off : inState[i] < 0 ? String("-") : String(inState[i] ? L("an", "on") : L("aus", "off"));
+    v.out[i] = !cfg.gpioOut[i] ? off : String(outState[i] ? L("an", "on") : L("aus", "off"));
+  }
   uint32_t rx, tx;
   canLogCounts(rx, tx);
   v.frames = String("RX ") + rx + " / TX " + tx;
@@ -312,7 +327,7 @@ static void handleStatusJson() {
   StatusVals v;
   collectStatus(v);
   String o;
-  o.reserve(420);
+  o.reserve(520);
   o += '{';
   jsonField(o, "up", v.up);
   jsonField(o, "heap", v.heap);
@@ -321,8 +336,10 @@ static void handleStatusJson() {
   o += F("\"sig\":"); o += v.sig; o += ',';
   jsonField(o, "sigt", v.sigText);
   jsonField(o, "mqtt", v.mqtt);
-  jsonField(o, "burner", v.burner);
-  jsonField(o, "lock", v.lock);
+  jsonField(o, "in1", v.in[0]);
+  jsonField(o, "in2", v.in[1]);
+  jsonField(o, "out1", v.out[0]);
+  jsonField(o, "out2", v.out[1]);
   jsonField(o, "frames", v.frames);
   jsonField(o, "canerr", v.canerr, true);
   o += '}';
@@ -375,11 +392,18 @@ static void handleStatus() {
   cardClose(p);
 
   cardOpen(p, L("Heizung", "Heating"));
-  rowRO(p, L("Brenner", "Burner"), v.burner, "burner");
-  rowRO(p, L("Sperre (Lockout)", "Lockout"), v.lock, "lock");
   rowRO(p, L("CAN-Frames", "CAN frames"), v.frames, "frames");
   rowRO(p, L("CAN-Fehler", "CAN errors"), v.canerr, "canerr");
   cardClose(p);
+
+  if (cfg.gpioIn[0] || cfg.gpioIn[1] || cfg.gpioOut[0] || cfg.gpioOut[1]) {   // disabled pins are not shown
+    cardOpen(p, "GPIO");
+    if (cfg.gpioIn[0]) rowRO(p, L("Eingang 1 (D2)", "Input 1 (D2)"), v.in[0], "in1");
+    if (cfg.gpioIn[1]) rowRO(p, L("Eingang 2 (D3)", "Input 2 (D3)"), v.in[1], "in2");
+    if (cfg.gpioOut[0]) rowRO(p, L("Ausgang 1 (D4)", "Output 1 (D4)"), v.out[0], "out1");
+    if (cfg.gpioOut[1]) rowRO(p, L("Ausgang 2 (D0)", "Output 2 (D0)"), v.out[1], "out2");
+    cardClose(p);
+  }
   p += FPSTR(STATUS_JS);
   sendPage(p);
 }
@@ -412,6 +436,20 @@ static void settingsPage(const Config& c, const String& alertHtml, const char* a
   rowIn(p, L("Passwort", "Password"), "mpass", "", "password", 64, c.mqttPass[0] ? keep : nullptr);
   rowCheck(p, "clearmpass", L("Passwort l\xC3\xB6schen", "Clear password"));
   rowIn(p, L("Topic-Pr\xC3\xA4""fix", "Topic prefix"), "prefix", c.topicPrefix, "text", 62);
+  cardClose(p);
+
+  cardOpen(p, L("MQTT-Daten", "MQTT data"));
+  rowCheck(p, "raw", L("Rohframes senden (&lt;prefix&gt;can/raw/recv)", "Publish raw frames (&lt;prefix&gt;can/raw/recv)"), c.raw);
+  rowCheck(p, "decode", L("Dekodierte Werte einzeln senden (&lt;prefix&gt;data/...)", "Publish decoded values individually (&lt;prefix&gt;data/...)"), c.decode);
+  rowCheck(p, "hadisc", L("Home Assistant Discovery (braucht dekodierte Werte)", "Home Assistant discovery (needs decoded values)"), c.haDisc);
+  rowIn(p, L("Discovery-Pr\xC3\xA4""fix", "Discovery prefix"), "haprefix", c.haPrefix, "text", 32);
+  cardClose(p);
+
+  cardOpen(p, "GPIO");
+  rowCheck(p, "gin1", L("Eingang 1 aktiv (D2, &lt;prefix&gt;status/in1)", "Input 1 enabled (D2, &lt;prefix&gt;status/in1)"), c.gpioIn[0]);
+  rowCheck(p, "gin2", L("Eingang 2 aktiv (D3, &lt;prefix&gt;status/in2)", "Input 2 enabled (D3, &lt;prefix&gt;status/in2)"), c.gpioIn[1]);
+  rowCheck(p, "gout1", L("Ausgang 1 aktiv (D4, &lt;prefix&gt;cmd/out1)", "Output 1 enabled (D4, &lt;prefix&gt;cmd/out1)"), c.gpioOut[0]);
+  rowCheck(p, "gout2", L("Ausgang 2 aktiv (D0, &lt;prefix&gt;cmd/out2)", "Output 2 enabled (D0, &lt;prefix&gt;cmd/out2)"), c.gpioOut[1]);
   cardClose(p);
 
   cardOpen(p, L("Sicherheit", "Security"));
@@ -480,6 +518,17 @@ static void handleSave() {
   configCopyStr(n.topicPrefix, sizeof(n.topicPrefix), server.arg("prefix"));
   configNormalizePrefix(n.topicPrefix, sizeof(n.topicPrefix));
 
+  n.raw = server.arg("raw") == "1";
+  n.decode = server.arg("decode") == "1";
+  n.haDisc = server.arg("hadisc") == "1";
+  n.gpioIn[0] = server.arg("gin1") == "1";
+  n.gpioIn[1] = server.arg("gin2") == "1";
+  n.gpioOut[0] = server.arg("gout1") == "1";
+  n.gpioOut[1] = server.arg("gout2") == "1";
+  configCopyStr(n.haPrefix, sizeof(n.haPrefix), server.arg("haprefix"));
+  while (strlen(n.haPrefix) > 0 && n.haPrefix[strlen(n.haPrefix) - 1] == '/') n.haPrefix[strlen(n.haPrefix) - 1] = '\0';
+  if (n.haPrefix[0] == '\0') configCopyStr(n.haPrefix, sizeof(n.haPrefix), "homeassistant");
+
   if (server.arg("ota").length() > 0) configCopyStr(n.otaPass, sizeof(n.otaPass), server.arg("ota"));
   if (server.arg("web").length() > 0) {
     if (server.arg("web").length() < 4) msg = L("Web-Passwort: mindestens 4 Zeichen.", "Web password: at least 4 characters.");
@@ -508,7 +557,7 @@ static void handleSave() {
 
 static void handleReboot() {
   initLang();
-  if (!authOk()) return;
+  // no login needed on purpose: a plain restart is harmless and helps when the device hangs
   messagePage("settings", "ok", L("Neustart &hellip;", "Rebooting &hellip;"), true);
   restartAt = millis() + 1500;
 }
@@ -542,7 +591,7 @@ function send(blob,name){
 }
 go.onclick=function(){if(!f.files.length||busy)return;send(f.files[0],f.files[0].name)};
 function vnum(v){return v.replace(/^v/,'').split('.').map(Number)}
-function newer(cur,v){var a=vnum(cur),b=vnum(v);for(var i=0;i<3;i++){var x=a[i]||0,y=b[i]||0;if(x!=y)return y>x}return false}
+function newer(cur,v){var a=vnum(cur),b=vnum(v);for(var i=0;i<3;i++){var x=a[i]||0,y=b[i]||0;if(x!=y)return y>x}return /-/.test(cur)&&!/-/.test(v)}
 // GitHub release assets cannot be fetched by browsers (no CORS on the download host), so the
 // release workflow also publishes the .bin to the "firmware" branch, served with CORS enabled.
 function install(){
@@ -560,7 +609,7 @@ function install(){
 if(/^[0-9]/.test(CUR)){
   fetch('https://api.github.com/repos/'+REPO+'/releases/latest').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
     var v=(j.tag_name||'').replace(/^v/,'');
-    for(var i=0;j.assets&&i<j.assets.length;i++){if(/^heat_can_.*\.bin$/.test(j.assets[i].name)){asset=j.assets[i];break}}
+    for(var i=0;j.assets&&i<j.assets.length;i++){if(/^(logamatic_mqtt|heat_can)_.*\.bin$/.test(j.assets[i].name)){asset=j.assets[i];break}}
     if(asset&&newer(CUR,v)){
       lat.value=v+' ('+T.isnew+')';
       upd.innerHTML='<div class="alert wa">'+T.avail+' <b>'+v+'</b> &ndash; <a href="'+j.html_url+'" target="_blank">'+T.notes+'</a></div>'
@@ -649,6 +698,69 @@ static void handleUpdateUpload() {
 }
 
 // ---------------------------------------------------------------- CAN log
+// ---------------------------------------------------------------- decoded values
+struct ValuesCtx {
+  String buf;
+  char mon[24];
+  bool any;
+};
+
+static void valuesFlush(ValuesCtx& c, bool force) {
+  if (c.buf.length() > (force ? 0 : 900)) {
+    server.sendContent(c.buf);
+    c.buf = "";
+  }
+}
+
+static void valuesCb(void* ctx, const char* monitor, const char* name, const char* value) {
+  ValuesCtx& c = *(ValuesCtx*)ctx;
+  if (strcmp(c.mon, monitor) != 0) {
+    if (c.any) c.buf += F("</table></div></div>");
+    strlcpy(c.mon, monitor, sizeof(c.mon));
+    String title = monitor;
+    title.replace('_', ' ');
+    c.buf += F("<div class=\"card\"><h6>"); c.buf += esc(title); c.buf += F("</h6><div class=\"b\"><table class=\"t\">");
+  }
+  c.any = true;
+  String n = name;
+  n.replace('_', ' ');
+  c.buf += F("<tr><td>"); c.buf += esc(n); c.buf += F("</td><td>"); c.buf += esc(String(value)); c.buf += F("</td></tr>");
+  valuesFlush(c, false);
+}
+
+static void handleValuesData() {
+  initLang();
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "text/html", "");
+  ValuesCtx c;
+  c.mon[0] = '\0';
+  c.any = false;
+  c.buf.reserve(1100);
+  decoderEach(valuesCb, &c);
+  if (c.any) c.buf += F("</table></div></div>");
+  else c.buf += de ? F("<div class=\"card\"><div class=\"b\"><p>Noch keine Daten empfangen. Das Steuerger&auml;t sendet sie zyklisch, das kann einen Moment dauern.</p></div></div>")
+                   : F("<div class=\"card\"><div class=\"b\"><p>No data received yet. The controller sends it cyclically, this can take a moment.</p></div></div>");
+  valuesFlush(c, true);
+  server.sendContent("");
+}
+
+static void handleValuesPage() {
+  initLang();
+  String p;
+  p.reserve(1200);
+  head(p, "values");
+  p += F("<div id=\"vals\"></div><p><small>");
+  p += L("Aus den CAN-Frames dekodierte Werte, aktualisiert sich automatisch. Unabh&auml;ngig von den MQTT-Einstellungen.",
+         "Values decoded from the CAN frames, updated automatically. Independent of the MQTT settings.");
+  p += F("</small></p><script>"
+         "var v=document.getElementById('vals');"
+         "function poll(){fetch('/values/data',{cache:'no-store'}).then(function(r){return r.text()}).then(function(h){v.innerHTML=h})"
+         ".catch(function(){}).then(function(){setTimeout(poll,3000)})}poll();"
+         "</script>");
+  sendPage(p);
+}
+
 static void handleLogPage() {
   initLang();
   String p;
@@ -739,9 +851,9 @@ static void collectHeaders2(S& srv, long) {
 }
 
 static void startPortal() {
-  String apName = "heat-can-" + String(ESP.getChipId(), HEX);
+  String apName = "logamatic-mqtt-" + String(ESP.getChipId(), HEX);
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(apName.c_str(), SETUP_AP_PASSWORD);
+  WiFi.softAP(apName.c_str());   // open network on purpose: setup mode only, no password to look up
   if (configHasWifi()) {
     WiFi.begin(cfg.wifiSsid, cfg.wifiPass);  // keep trying the configured network
   }
@@ -771,6 +883,8 @@ void webconfigBegin(bool portalMode) {
   server.on("/settings", HTTP_GET, handleSettings);
   server.on("/firmware", HTTP_GET, handleFirmware);
   server.on("/log", HTTP_GET, handleLogPage);
+  server.on("/values", HTTP_GET, handleValuesPage);
+  server.on("/values/data", HTTP_GET, handleValuesData);
   server.on("/log/data", HTTP_GET, handleLogData);
   server.on("/login", HTTP_POST, handleLogin);
   server.on("/logout", HTTP_POST, handleLogout);

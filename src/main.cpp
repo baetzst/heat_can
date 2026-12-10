@@ -12,6 +12,7 @@ Based on Basic ESP8266 MQTT example and OTA Example
 #include "version.h"
 #include "webconfig.h"
 #include "logamaticCan.h"
+#include "decoder.h"
 
 // All settings (WiFi, MQTT, passwords, topic prefix, CAN bitrate) come from
 // `cfg`, which is stored in flash and edited via the web interface.
@@ -23,17 +24,19 @@ const unsigned long wifi_connect_timeout = 20000;
 static char topic_status_conn[TOPIC_BUF_SIZE];
 static char topic_sub[TOPIC_BUF_SIZE];
 static char topic_ping[TOPIC_BUF_SIZE];
-static char topic_status_lockout[TOPIC_BUF_SIZE];
-static char topic_cmd_lockout[TOPIC_BUF_SIZE];
-static char topic_burner_on[TOPIC_BUF_SIZE];
+static char topic_in[2][TOPIC_BUF_SIZE];          // status/in1, status/in2
+static char topic_out_state[2][TOPIC_BUF_SIZE];   // status/out1, status/out2
+static char topic_out_cmd[2][TOPIC_BUF_SIZE];     // cmd/out1, cmd/out2
 static char topic_version[TOPIC_BUF_SIZE];
 
 static WiFiClient mqttSocket;
 PubSubClient mqttClient(mqttSocket);
 
-volatile bool lockout = false; // burner lockout
-volatile bool _pub_lockout = false;
-int _burner_on = -1;
+// Optional GPIOs (enabled on the Settings tab). Inputs are active LOW (pull-up, "1" = pulled to GND);
+// outputs idle HIGH, command "1" drives the pin LOW.
+volatile bool outState[2] = {false, false};
+volatile bool _pubOut[2] = {false, false};
+int inState[2] = {-1, -1};   // -1 = unknown
 
 // Set on WiFi disconnect, handled in loop()
 static WiFiEventHandler wifiDisconnectHandler;
@@ -59,17 +62,43 @@ static void mdns_loop() {
   }
 }
 
-const uint8_t pin_lockout = D4;
-const uint8_t pin_burning = D2;
+const uint8_t PIN_IN[2] = {D2, D3};    // D3 = GPIO0: a switch to GND at power-up enters flash mode
+const uint8_t PIN_OUT[2] = {D4, D0};   // D4 = GPIO2 (on-board LED), D0 = GPIO16
 
 static void build_topics() {
   buildTopic(topic_status_conn, sizeof(topic_status_conn), "status/connection");
   buildTopic(topic_sub, sizeof(topic_sub), "cmd/#");
   buildTopic(topic_ping, sizeof(topic_ping), "ping");
-  buildTopic(topic_status_lockout, sizeof(topic_status_lockout), "status/lockout");
-  buildTopic(topic_cmd_lockout, sizeof(topic_cmd_lockout), "cmd/lockout");
-  buildTopic(topic_burner_on, sizeof(topic_burner_on), "status/burnerOn");
+  for (int i = 0; i < 2; i++) {
+    char s[16];
+    snprintf(s, sizeof(s), "status/in%d", i + 1);  buildTopic(topic_in[i], sizeof(topic_in[i]), s);
+    snprintf(s, sizeof(s), "status/out%d", i + 1); buildTopic(topic_out_state[i], sizeof(topic_out_state[i]), s);
+    snprintf(s, sizeof(s), "cmd/out%d", i + 1);    buildTopic(topic_out_cmd[i], sizeof(topic_out_cmd[i]), s);
+  }
   buildTopic(topic_version, sizeof(topic_version), "status/version");
+}
+
+static bool decoderPublish(const char* t, const char* p, bool r) { return mqttPublish(t, p, r); }
+
+static void setup_decoder() {
+  DecoderConfig d;
+  d.decode = cfg.decode;
+  d.ha = cfg.decode && cfg.haDisc;
+  d.prefix = cfg.topicPrefix;
+  d.haPrefix = cfg.haPrefix;
+  d.hostname = cfg.hostname;
+  d.version = FW_VERSION;
+  d.chipId = ESP.getChipId();
+  d.availTopic = topic_status_conn;
+  for (int i = 0; i < 2; i++) {
+    d.inEn[i] = cfg.gpioIn[i];
+    d.outEn[i] = cfg.gpioOut[i];
+    d.inTopic[i] = topic_in[i];
+    d.outStateTopic[i] = topic_out_state[i];
+    d.outCmdTopic[i] = topic_out_cmd[i];
+  }
+  d.publish = decoderPublish;
+  decoderInit(d);
 }
 
 // Returns true if connected to the configured network within timeoutMs.
@@ -136,22 +165,28 @@ bool mqttPublishSuffix(const char* suffix, const char* msg, bool retain) {
   return mqttPublish(topic, msg, retain);
 }
 
-void publish_lockout() {
-  mqttPublish(topic_status_lockout, lockout ? "1" : "0", true);
+static void setup_gpio() {
+  for (int i = 0; i < 2; i++) {
+    if (cfg.gpioIn[i]) pinMode(PIN_IN[i], INPUT_PULLUP);
+    if (cfg.gpioOut[i]) {
+      digitalWrite(PIN_OUT[i], HIGH);
+      pinMode(PIN_OUT[i], OUTPUT);
+      outState[i] = false;
+    }
+  }
 }
 
 void callback(char* topic, byte* payload, unsigned int length) {
-  if (strcmp(topic, topic_cmd_lockout) == 0 && length > 0) {
-    if ((char)payload[0] == '1') {
-      digitalWrite(pin_lockout, LOW);
-      lockout = true;
-    } else {
-      digitalWrite(pin_lockout, HIGH);
-      lockout = false;
+  for (int i = 0; i < 2; i++) {
+    if (cfg.gpioOut[i] && length > 0 && strcmp(topic, topic_out_cmd[i]) == 0) {
+      bool on = (char)payload[0] == '1';
+      digitalWrite(PIN_OUT[i], on ? LOW : HIGH);
+      outState[i] = on;
+      _pubOut[i] = true;
+      return;
     }
-    _pub_lockout =  true; 
-    return;
   }
+  decoderMqtt(topic, payload, length);
   LogamaticCAN.mqttRecv(topic, payload, length);
 }
 
@@ -182,8 +217,12 @@ bool try_mqtt_reconnect() {
     // ... and resubscribe
     mqttClient.subscribe(topic_sub);
     mqttClient.subscribe(LogamaticCAN.send_topic);
-    _pub_lockout = true;
-    _burner_on = -1;  // force republish of burner state after reconnect
+    if (cfg.decode && cfg.haDisc) mqttClient.subscribe(decoderHaStatusTopic());
+    decoderRepublish();
+    for (int i = 0; i < 2; i++) {
+      _pubOut[i] = true;
+      inState[i] = -1;  // force republish of the input states after reconnect
+    }
     return true;
   } else {
     Serial.print("failed, rc=");
@@ -243,22 +282,58 @@ void setup_ota() {
   Serial.println("OTA MDNS Hostname " + ArduinoOTA.getHostname());
 }
 
+// Factory reset without the web password: press the RST button of the board
+// FACTORY_RESET_PRESSES times in a row, each time within FACTORY_RESET_WINDOW_MS
+// after the previous boot. The press counter lives in RTC memory (survives RST,
+// not a power cycle). Software restarts (OTA, web reboot) do not count.
+static const uint8_t FACTORY_RESET_PRESSES = 5;
+static const unsigned long FACTORY_RESET_WINDOW_MS = 8000;
+static const uint32_t RST_MAGIC = 0x4C4D5251;   // "LMRQ"
+static bool rstCounterArmed = false;
+
+static void rstCounterWrite(uint32_t count) {
+  uint32_t d[2] = { RST_MAGIC, count };
+  ESP.rtcUserMemoryWrite(0, d, sizeof(d));
+}
+
+static bool factoryResetRequested() {
+  rst_info* ri = ESP.getResetInfoPtr();
+  if (!ri || ri->reason != 6 /* REASON_EXT_SYS_RST */) {
+    rstCounterWrite(0);
+    return false;
+  }
+  uint32_t d[2] = { 0, 0 };
+  ESP.rtcUserMemoryRead(0, d, sizeof(d));
+  uint32_t count = (d[0] == RST_MAGIC) ? d[1] + 1 : 1;
+  if (count >= FACTORY_RESET_PRESSES) {
+    rstCounterWrite(0);
+    return true;
+  }
+  rstCounterWrite(count);
+  rstCounterArmed = true;
+  return false;
+}
+
 void setup() {
-  pinMode(pin_lockout, OUTPUT);
-  digitalWrite(pin_lockout, HIGH); 
-  lockout = false;
-  pinMode(pin_burning, INPUT_PULLUP);
+  digitalWrite(PIN_OUT[0], HIGH);   // keep out1 (D4) released from the very start
+  pinMode(PIN_OUT[0], OUTPUT);
 
   Serial.begin(115200);
-  Serial.println("\nheat-can " FW_VERSION " " FW_GIT);
+  Serial.println("\nlogamatic-mqtt " FW_VERSION " " FW_GIT);
+  if (factoryResetRequested()) {
+    Serial.println("Factory reset (RST pressed repeatedly)");
+    configReset();
+  }
   if (!configLoad()) {
     Serial.println("No stored configuration, using defaults");
   }
   build_topics();
+  setup_gpio();
   LogamaticCAN.setup();
   bool wifiOk = setup_wifi(wifi_connect_timeout);
   // No/unreachable WiFi: open the setup AP, the web interface stays reachable.
   webconfigBegin(!wifiOk);
+  setup_decoder();
   mqttClient.setServer(cfg.mqttServer, cfg.mqttPort);
   mqttClient.setCallback(callback);
   setup_ota();
@@ -301,6 +376,10 @@ static void pingStats() {
 
 void loop() {
   loopentry = millis();
+  if (rstCounterArmed && millis() > FACTORY_RESET_WINDOW_MS) {
+    rstCounterArmed = false;
+    rstCounterWrite(0);   // ran long enough: not a reset sequence
+  }
   if (wifiLost) {
     // Never reuse a TCP session across a WiFi drop
     wifiLost = false;
@@ -321,17 +400,18 @@ void loop() {
     mqttClient.loop();
 
     yield();
-    if (_pub_lockout) {
-      publish_lockout();
-      _pub_lockout = false;
-    }
-
-    yield();
-
-    int burner_on = !digitalRead(pin_burning);
-    if (burner_on != _burner_on) {
-      _burner_on = burner_on;
-      mqttPublish(topic_burner_on, burner_on ? "1" : "0", true);
+    for (int i = 0; i < 2; i++) {
+      if (_pubOut[i]) {
+        _pubOut[i] = false;
+        if (cfg.gpioOut[i]) mqttPublish(topic_out_state[i], outState[i] ? "1" : "0", true);
+      }
+      if (cfg.gpioIn[i]) {
+        int on = !digitalRead(PIN_IN[i]);
+        if (on != inState[i]) {
+          inState[i] = on;
+          mqttPublish(topic_in[i], on ? "1" : "0", true);
+        }
+      }
     }
 
     yield();

@@ -1,5 +1,5 @@
 # PlatformIO pre-script: injects the firmware version (from version.txt) and the
-# git commit as macros and names the binary heat_can_<version>.bin
+# git commit as macros and names the binary logamatic_mqtt_<version>.bin
 import os
 import subprocess
 
@@ -21,4 +21,4 @@ env.Append(CPPDEFINES=[
     ("FW_VERSION", env.StringifyMacro(version)),
     ("FW_GIT", env.StringifyMacro(git)),
 ])
-env.Replace(PROGNAME="heat_can_%s" % version.replace(".", "_"))
+env.Replace(PROGNAME="logamatic_mqtt_%s" % version.replace(".", "_"))

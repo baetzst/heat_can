@@ -17,12 +17,17 @@ struct Config {
   char topicPrefix[64];   // always ends with '/'
   char otaPass[33];
   char webPass[33];       // password for the web interface (no user name)
+  bool raw;               // publish raw CAN frames (<prefix>can/raw/recv)
+  bool decode;            // publish decoded values as <prefix>data/... (decoding itself always runs)
+  bool haDisc;            // Home Assistant MQTT discovery
+  char haPrefix[33];      // discovery prefix (default "homeassistant")
+  bool gpioIn[2];         // optional GPIO inputs  in1 (D2), in2 (D3)
+  bool gpioOut[2];        // optional GPIO outputs out1 (D4), out2 (D0)
 };
 
 extern Config cfg;
 
 // Fallback AP used when no WiFi is configured or the connection fails.
-#define SETUP_AP_PASSWORD "heatcan-setup"
 
 void configDefaults();
 bool configLoad();             // loads from flash; falls back to defaults. false if nothing stored

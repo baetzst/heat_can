@@ -42,7 +42,7 @@ jobs:
         run: pio run
 
       - name: Firmware size
-        run: ls -l .pio/build/nodemcuv2/heat_can_*.bin
+        run: ls -l .pio/build/nodemcuv2/logamatic_mqtt_*.bin
 
       - name: Check tag matches version.txt
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
@@ -51,8 +51,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'espressif8266'
         with:
-          name: heat_can-firmware
-          path: .pio/build/nodemcuv2/heat_can_*.bin
+          name: logamatic-mqtt-firmware
+          path: .pio/build/nodemcuv2/logamatic_mqtt_*.bin
 
       - name: Extract release notes from CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
@@ -65,9 +65,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
         run: |
           set -e
-          f=$(ls .pio/build/nodemcuv2/heat_can_*.bin | head -n1)
+          f=$(ls .pio/build/nodemcuv2/logamatic_mqtt_*.bin | head -n1)
           name=$(basename "$f")
-          mkdir -p /tmp/fw && cp "$f" "/tmp/fw/$name"
+          legacy="heat_can_${name#logamatic_mqtt_}"   # old devices (<= 1.0.x) only look for heat_can_*.bin
+          mkdir -p /tmp/fw && cp "$f" "/tmp/fw/$name" && cp "$f" "/tmp/fw/$legacy"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin firmware >/dev/null 2>&1; then
@@ -77,16 +78,25 @@ jobs:
             git checkout --orphan firmware
             git rm -rf -q .
           fi
-          cp "/tmp/fw/$name" .
+          cp "/tmp/fw/$name" "/tmp/fw/$legacy" .
           printf '%s\n' '# Firmware binaries' '' 'Published automatically for tagged releases. Used by the in-browser update of the device:' 'GitHub release assets cannot be downloaded by browsers (no CORS), files served from this branch can.' > README.md
-          git add "$name" README.md
+          git add "$name" "$legacy" README.md
           git commit -m "Firmware $GITHUB_REF_NAME"
           git push origin firmware
+
+      - name: Legacy binary name for the one-click update of old devices
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
+        run: |
+          f=$(ls .pio/build/nodemcuv2/logamatic_mqtt_*.bin | head -n1)
+          cp "$f" ".pio/build/nodemcuv2/heat_can_$(basename "$f" | sed 's/^logamatic_mqtt_//')"
 
       - name: Create release and attach firmware (tags v*)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'espressif8266'
         uses: softprops/action-gh-release@v2
         with:
-          name: heat-can ${{ github.ref_name }}
+          name: logamatic-mqtt ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: release_notes.md
-          files: .pio/build/nodemcuv2/heat_can_*.bin
+          files: |
+            .pio/build/nodemcuv2/logamatic_mqtt_*.bin
+            .pio/build/nodemcuv2/heat_can_*.bin

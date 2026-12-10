@@ -10,5 +10,5 @@
 
 // GitHub repository checked for newer releases (done by the browser on the Firmware tab)
 #ifndef FW_REPO
-#define FW_REPO "baetzst/heat_can"
+#define FW_REPO "baetzst/logamatic-mqtt"
 #endif
