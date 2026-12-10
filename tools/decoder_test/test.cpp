@@ -15,7 +15,7 @@ int main(int argc, char** argv) {
   DecoderConfig c = {};
   c.decode = true; c.ha = true; c.prefix = "/heizung/burner/"; c.haPrefix = "homeassistant";
   c.hostname = "logamatic"; c.version = "test"; c.chipId = 0xabcdef;
-  c.availTopic = "/heizung/burner/status/connection"; c.burnerTopic = "b"; c.lockStateTopic = "ls"; c.lockCmdTopic = "lc";
+  c.availTopic = "/heizung/burner/status/connection"; c.inEn[0] = c.outEn[0] = true; c.inTopic[0] = "i1"; c.outStateTopic[0] = "o1"; c.outCmdTopic[0] = "c1";
   c.publish = pubf;
   decoderInit(c);
   decoderRepublish();

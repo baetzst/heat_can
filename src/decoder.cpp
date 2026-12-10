@@ -282,13 +282,21 @@ static bool discovery(const char* comp, const char* obj, const char* uid, const 
 
 static void deviceEntities() {
   if (!C.ha) return;
-  static char x[260], cmd[170];
-  jesc(cmd, sizeof(cmd), C.lockCmdTopic);
-  discovery("binary_sensor", "burner", "burner", "Brenner", C.burnerTopic,
-            ",\"pl_on\":\"1\",\"pl_off\":\"0\",\"dev_cla\":\"running\"");
-  snprintf(x, sizeof(x), ",\"cmd_t\":\"%s\",\"pl_on\":\"1\",\"pl_off\":\"0\",\"stat_on\":\"1\",\"stat_off\":\"0\","
-                          "\"icon\":\"mdi:fire-off\"", cmd);
-  discovery("switch", "lockout", "lockout", "Brennersperre", C.lockStateTopic, x);
+  static char x[260], cmd[170], id[8], nm[16];
+  for (int i = 0; i < 2; i++) {
+    if (C.inEn[i]) {
+      snprintf(id, sizeof(id), "in%d", i + 1);
+      snprintf(nm, sizeof(nm), "Eingang %d", i + 1);
+      discovery("binary_sensor", id, id, nm, C.inTopic[i], ",\"pl_on\":\"1\",\"pl_off\":\"0\"");
+    }
+    if (C.outEn[i]) {
+      snprintf(id, sizeof(id), "out%d", i + 1);
+      snprintf(nm, sizeof(nm), "Ausgang %d", i + 1);
+      jesc(cmd, sizeof(cmd), C.outCmdTopic[i]);
+      snprintf(x, sizeof(x), ",\"cmd_t\":\"%s\",\"pl_on\":\"1\",\"pl_off\":\"0\",\"stat_on\":\"1\",\"stat_off\":\"0\"", cmd);
+      discovery("switch", id, id, nm, C.outStateTopic[i], x);
+    }
+  }
 }
 
 static void sensorExtra(const FieldDef& f, char* x, size_t cap) {

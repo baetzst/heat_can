@@ -21,6 +21,8 @@ struct Config {
   bool decode;            // publish decoded values as <prefix>data/... (decoding itself always runs)
   bool haDisc;            // Home Assistant MQTT discovery
   char haPrefix[33];      // discovery prefix (default "homeassistant")
+  bool gpioIn[2];         // optional GPIO inputs  in1 (D2), in2 (D3)
+  bool gpioOut[2];        // optional GPIO outputs out1 (D4), out2 (D0)
 };
 
 extern Config cfg;

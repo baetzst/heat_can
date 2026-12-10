@@ -40,6 +40,8 @@ void configDefaults() {
   cfg.raw = true;
   cfg.decode = false;
   cfg.haDisc = false;
+  cfg.gpioIn[0] = true;  cfg.gpioIn[1] = false;    // in1/out1 = the former burner input / lockout output
+  cfg.gpioOut[0] = true; cfg.gpioOut[1] = false;
   configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), "homeassistant");
 }
 
@@ -65,6 +67,10 @@ static void applyKey(const String& key, const String& val) {
   else if (key == "decode") cfg.decode = (val == "1");
   else if (key == "ha_disc") cfg.haDisc = (val == "1");
   else if (key == "ha_prefix") configCopyStr(cfg.haPrefix, sizeof(cfg.haPrefix), val);
+  else if (key == "gpio_in1") cfg.gpioIn[0] = (val == "1");
+  else if (key == "gpio_in2") cfg.gpioIn[1] = (val == "1");
+  else if (key == "gpio_out1") cfg.gpioOut[0] = (val == "1");
+  else if (key == "gpio_out2") cfg.gpioOut[1] = (val == "1");
 }
 
 static bool mountFs() {
@@ -113,6 +119,10 @@ bool configSave() {
   s += "decode="; s += cfg.decode ? '1' : '0'; s += '\n';
   s += "ha_disc="; s += cfg.haDisc ? '1' : '0'; s += '\n';
   s += "ha_prefix="; s += cfg.haPrefix; s += '\n';
+  s += "gpio_in1="; s += cfg.gpioIn[0] ? '1' : '0'; s += '\n';
+  s += "gpio_in2="; s += cfg.gpioIn[1] ? '1' : '0'; s += '\n';
+  s += "gpio_out1="; s += cfg.gpioOut[0] ? '1' : '0'; s += '\n';
+  s += "gpio_out2="; s += cfg.gpioOut[1] ? '1' : '0'; s += '\n';
   size_t written = f.write((const uint8_t*)s.c_str(), s.length());
   f.close();
   if (written != s.length()) {

@@ -37,14 +37,21 @@ it sends every CAN frame as raw MQTT message, can send frames, and can decode th
 
 The MCP2515 module needs the 8 MHz crystal (`setClockFrequency(8E6)` in the code). The CAN bitrate is fixed at 50 kbit/s.
 
-Two more pins are used for the burner (not in the picture): **D2** is an input that reports the burner state (LOW = burner on, published on `status/burnerOn`), **D4** is an output for the burner lockout (driven LOW by `cmd/lockout` = `1`).
+Four optional GPIOs (not in the picture), each enabled separately on the Settings tab (card "GPIO"; defaults: input 1 and output 1 on, the rest off):
+
+| Name | Pin | Function |
+|---|---|---|
+| Input 1 | D2 (GPIO4) | pull-up input, `1` = pulled to GND (originally the burner state), `status/in1` |
+| Input 2 | D3 (GPIO0) | like input 1, `status/in2`. GPIO0 is the boot pin: do not hold it at GND while powering up (flash mode) |
+| Output 1 | D4 (GPIO2) | idle HIGH, `cmd/out1` = `1` drives it LOW (originally the burner lockout), state on `status/out1` |
+| Output 2 | D0 (GPIO16) | like output 1, `cmd/out2`, `status/out2` |
 
 ## Installation
 First flash over USB or OTA with [PlatformIO](https://platformio.org/) (`pio run -t upload`; `platformio.ini` uploads to `logamatic.local` via OTA, set `upload_port` to the serial port for the first USB flash), or upload a `logamatic_mqtt_<version>.bin` from the [releases](https://github.com/baetzst/logamatic-mqtt/releases) on the Firmware tab of a device that already runs this firmware.
 After the first flash the device opens its setup access point (see below); enter WiFi and MQTT settings once, they survive all later updates.
 
 ## Web interface
-Tabs: **Status** (device, network, MQTT, burner, CAN counters, live), **Values** (decoded values, live), **Settings**, **Firmware** and **CAN-Log**.
+Tabs: **Status** (device, network, MQTT, GPIO states, CAN counters, live), **Values** (decoded values, live), **Settings**, **Firmware** and **CAN-Log**.
 The UI is German or English depending on the browser language. Status, Values and CAN-Log are open, Settings and Firmware need the web password (no user name). The login page also offers a **Reboot** button that works without a password.
 
 **Settings** (stored in flash, LittleFS `/config.txt`; empty password fields keep the stored value):
@@ -76,8 +83,8 @@ All topics start with the configured prefix (`<prefix>`, default `/heizung/burne
 | `data/<Monitor>/<Value>` | out | decoded values, retained, on change (optional, see below) |
 | `status/connection` | out | `Online, HELLO` / last will `Offline` (retained) |
 | `status/version` | out | firmware version (retained) |
-| `status/burnerOn` | out | `1` / `0` (retained) |
-| `status/lockout`, `cmd/lockout` | out / in | burner lockout state / command `1` = lock, anything else = release |
+| `status/in1`, `status/in2` | out | optional GPIO inputs, `1` = pin pulled to GND, retained, on change |
+| `status/out1`, `cmd/out1`, `status/out2`, `cmd/out2` | out / in | optional GPIO outputs: state / command `1` = pin LOW, anything else = HIGH |
 | `ping` | out | RSSI, BSSID and loop statistics every 10 s |
 
 ## Decoded values and Home Assistant
@@ -85,7 +92,7 @@ Besides the raw frames the firmware decodes the Logamatic monitor frames itself 
 `<prefix>data/<Monitor>/<Value>`, e.g. `/heizung/burner/data/Heizkreis_1/Vorlaufisttemperatur`.
 Decoded: heating circuits, hot water, boiler, configuration (outdoor temperature, modules), solar, heat quantity.
 
-With **Home Assistant discovery** enabled (needs the decoded values, prefix `homeassistant`) each value is announced as a sensor of the device "logamatic", with unit and device class. Burner (`status/burnerOn`) and burner lockout (`cmd/lockout`, a switch) are announced too. Availability follows `status/connection`. Entities appear when their first value arrives; Home Assistant needs the MQTT integration.
+With **Home Assistant discovery** enabled (needs the decoded values, prefix `homeassistant`) each value is announced as a sensor of the device "logamatic", with unit and device class. The enabled GPIOs are announced too (inputs as binary sensors "Eingang 1/2", outputs as switches "Ausgang 1/2"). Availability follows `status/connection`. Entities appear when their first value arrives; Home Assistant needs the MQTT integration.
 Both options are **off by default** (only the raw frames are sent); enable them on the Settings tab (card "MQTT data"), where the raw frames can also be switched off. The ioBroker script keeps working as long as the raw frames are enabled.
 
 The decoder is a port of [Buderus-Logamatic-for-iobroker](https://github.com/baetzst/Buderus-Logamatic-for-iobroker) (MIT) and therefore of [flyingflo/logamatic](https://github.com/flyingflo/logamatic). Differences: wall-mounted boilers are called `Kessel_1`..`Kessel_8` (the floor-standing one `Kessel`), `Kesselstatus` and `Brennerstatus` are decoded as bit-flag text like in the current ioBroker script, umlauts in names are written as ae/oe/ss (`Aussentemperatur`), the collector temperature (`Kollektortemperatur`, spelled with K) is signed, and the heat-quantity total is unsigned.

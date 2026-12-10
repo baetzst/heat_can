@@ -20,9 +20,11 @@ struct DecoderConfig {
   const char* version;
   uint32_t chipId;
   const char* availTopic;    // status/connection ("Online, HELLO" / "Offline")
-  const char* burnerTopic;   // status/burnerOn  "1"/"0"
-  const char* lockStateTopic;  // status/lockout "1"/"0"
-  const char* lockCmdTopic;    // cmd/lockout    "1"/"0"
+  bool inEn[2];              // optional GPIO inputs in1/in2 enabled
+  bool outEn[2];             // optional GPIO outputs out1/out2 enabled
+  const char* inTopic[2];        // status/in1, status/in2        "1"/"0"
+  const char* outStateTopic[2];  // status/out1, status/out2      "1"/"0"
+  const char* outCmdTopic[2];    // cmd/out1, cmd/out2            "1"/"0"
   bool (*publish)(const char* topic, const char* payload, bool retain);
 };
 

@@ -15,8 +15,8 @@
 // Pages are rendered on the device; text is German or English depending on the
 // browser's Accept-Language header.
 
-extern volatile bool lockout;   // main.cpp
-extern int _burner_on;          // main.cpp (-1 = unknown)
+extern volatile bool outState[2];   // main.cpp
+extern int inState[2];             // main.cpp (-1 = unknown)
 
 static ESP8266WebServer server(80);
 static DNSServer dns;
@@ -272,7 +272,7 @@ static void handleLogout() {
 
 // ---------------------------------------------------------------- status
 struct StatusVals {
-  String up, heap, wifi, ip, sigText, mqtt, burner, lock, frames, canerr;
+  String up, heap, wifi, ip, sigText, mqtt, in[2], out[2], frames, canerr;
   int sig;   // signal quality in percent
 };
 
@@ -289,8 +289,10 @@ static void collectStatus(StatusVals& v) {
   v.sigText = sta ? String(rssi) + " dBm" : String("-");
   if (mqttClient.connected()) v.mqtt = L("verbunden", "connected");
   else v.mqtt = String(L("getrennt", "disconnected")) + " (rc " + mqttClient.state() + ")";
-  v.burner = _burner_on < 0 ? String("-") : String(_burner_on ? L("an", "on") : L("aus", "off"));
-  v.lock = lockout ? L("aktiv", "active") : L("inaktiv", "inactive");
+  for (int i = 0; i < 2; i++) {
+    v.in[i] = inState[i] < 0 ? String("-") : String(inState[i] ? L("an", "on") : L("aus", "off"));
+    v.out[i] = outState[i] ? L("an", "on") : L("aus", "off");
+  }
   uint32_t rx, tx;
   canLogCounts(rx, tx);
   v.frames = String("RX ") + rx + " / TX " + tx;
@@ -324,7 +326,7 @@ static void handleStatusJson() {
   StatusVals v;
   collectStatus(v);
   String o;
-  o.reserve(420);
+  o.reserve(520);
   o += '{';
   jsonField(o, "up", v.up);
   jsonField(o, "heap", v.heap);
@@ -333,8 +335,10 @@ static void handleStatusJson() {
   o += F("\"sig\":"); o += v.sig; o += ',';
   jsonField(o, "sigt", v.sigText);
   jsonField(o, "mqtt", v.mqtt);
-  jsonField(o, "burner", v.burner);
-  jsonField(o, "lock", v.lock);
+  jsonField(o, "in1", v.in[0]);
+  jsonField(o, "in2", v.in[1]);
+  jsonField(o, "out1", v.out[0]);
+  jsonField(o, "out2", v.out[1]);
   jsonField(o, "frames", v.frames);
   jsonField(o, "canerr", v.canerr, true);
   o += '}';
@@ -387,8 +391,10 @@ static void handleStatus() {
   cardClose(p);
 
   cardOpen(p, L("Heizung", "Heating"));
-  rowRO(p, L("Brenner", "Burner"), v.burner, "burner");
-  rowRO(p, L("Sperre (Lockout)", "Lockout"), v.lock, "lock");
+  if (cfg.gpioIn[0]) rowRO(p, L("Eingang 1 (D2)", "Input 1 (D2)"), v.in[0], "in1");
+  if (cfg.gpioIn[1]) rowRO(p, L("Eingang 2 (D3)", "Input 2 (D3)"), v.in[1], "in2");
+  if (cfg.gpioOut[0]) rowRO(p, L("Ausgang 1 (D4)", "Output 1 (D4)"), v.out[0], "out1");
+  if (cfg.gpioOut[1]) rowRO(p, L("Ausgang 2 (D0)", "Output 2 (D0)"), v.out[1], "out2");
   rowRO(p, L("CAN-Frames", "CAN frames"), v.frames, "frames");
   rowRO(p, L("CAN-Fehler", "CAN errors"), v.canerr, "canerr");
   cardClose(p);
@@ -431,6 +437,13 @@ static void settingsPage(const Config& c, const String& alertHtml, const char* a
   rowCheck(p, "decode", L("Dekodierte Werte einzeln senden (&lt;prefix&gt;data/...)", "Publish decoded values individually (&lt;prefix&gt;data/...)"), c.decode);
   rowCheck(p, "hadisc", L("Home Assistant Discovery (braucht dekodierte Werte)", "Home Assistant discovery (needs decoded values)"), c.haDisc);
   rowIn(p, L("Discovery-Pr\xC3\xA4""fix", "Discovery prefix"), "haprefix", c.haPrefix, "text", 32);
+  cardClose(p);
+
+  cardOpen(p, "GPIO");
+  rowCheck(p, "gin1", L("Eingang 1 aktiv (D2, &lt;prefix&gt;status/in1)", "Input 1 enabled (D2, &lt;prefix&gt;status/in1)"), c.gpioIn[0]);
+  rowCheck(p, "gin2", L("Eingang 2 aktiv (D3, &lt;prefix&gt;status/in2)", "Input 2 enabled (D3, &lt;prefix&gt;status/in2)"), c.gpioIn[1]);
+  rowCheck(p, "gout1", L("Ausgang 1 aktiv (D4, &lt;prefix&gt;cmd/out1)", "Output 1 enabled (D4, &lt;prefix&gt;cmd/out1)"), c.gpioOut[0]);
+  rowCheck(p, "gout2", L("Ausgang 2 aktiv (D0, &lt;prefix&gt;cmd/out2)", "Output 2 enabled (D0, &lt;prefix&gt;cmd/out2)"), c.gpioOut[1]);
   cardClose(p);
 
   cardOpen(p, L("Sicherheit", "Security"));
@@ -502,6 +515,10 @@ static void handleSave() {
   n.raw = server.arg("raw") == "1";
   n.decode = server.arg("decode") == "1";
   n.haDisc = server.arg("hadisc") == "1";
+  n.gpioIn[0] = server.arg("gin1") == "1";
+  n.gpioIn[1] = server.arg("gin2") == "1";
+  n.gpioOut[0] = server.arg("gout1") == "1";
+  n.gpioOut[1] = server.arg("gout2") == "1";
   configCopyStr(n.haPrefix, sizeof(n.haPrefix), server.arg("haprefix"));
   while (strlen(n.haPrefix) > 0 && n.haPrefix[strlen(n.haPrefix) - 1] == '/') n.haPrefix[strlen(n.haPrefix) - 1] = '\0';
   if (n.haPrefix[0] == '\0') configCopyStr(n.haPrefix, sizeof(n.haPrefix), "homeassistant");

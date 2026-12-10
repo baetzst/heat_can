@@ -3,7 +3,12 @@
 Release notes live here; the section of the tagged version becomes the text of the GitHub release
 (tag `v<version>` must match `version.txt`). Newest version first.
 
-## 1.1.0-beta4 - unreleased
+## 1.1.0-beta5 - unreleased
+
+### Changed (GPIO, breaking)
+- The burner input / lockout output are now generic optional GPIOs, each switched on or off on the Settings tab (card "GPIO"). Topics renamed: `status/burnerOn` -> `status/in1` (D2), `status/lockout` -> `status/out1` (D4), `cmd/lockout` -> `cmd/out1`. Output semantics are unchanged (`1` = pin LOW). Input 1 and output 1 are enabled by default, so existing wiring keeps working; adapt scripts and delete the old retained topics.
+- Added input 2 (D3, `status/in2`) and output 2 (D0, `cmd/out2`, `status/out2`), disabled by default. Home Assistant discovery announces the enabled ones ("Eingang 1/2", "Ausgang 1/2"); the former `burner`/`lockout` entities are gone (delete their retained configs `homeassistant/+/logamatic_<chip>/burner|lockout/config`).
+- Status tab shows the enabled GPIOs.
 
 ### Changed
 - Renamed from heat-can to **logamatic-mqtt**: default hostname `logamatic` (`http://logamatic.local/`), setup access point `logamatic-mqtt-<chipid>` (open network without WiFi password), binary `logamatic_mqtt_<version>.bin`, `platformio.ini` uploads to `logamatic.local`. A hostname that was already stored keeps its value (change it on the Settings tab). The GitHub repository was renamed to `baetzst/logamatic-mqtt` as well.
